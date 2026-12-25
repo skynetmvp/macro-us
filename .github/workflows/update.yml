@@ -21,18 +21,22 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: python3 update.py
+      - name: Prevision S&P 500
+        run: |
+          pip install -q --break-system-packages numpy || true
+          python3 prevision.py
       - name: Enregistrer les donnees
         run: |
           git config user.name "robot"
           git config user.email "robot@users.noreply.github.com"
-          git add data.json
+          git add "*.json"
           git commit -m "Donnees" || exit 0
           git pull --rebase
           git push
       - run: |
           python3 icon.py
           mkdir _site
-          cp index.html *.js manifest.webmanifest icon-180.png icon-512.png data.json _site/
+          cp index.html *.js *.json manifest.webmanifest icon-180.png icon-512.png _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
