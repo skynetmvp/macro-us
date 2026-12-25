@@ -14,20 +14,23 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data.json")
 errors = []
 
 
-def get(url, tries=3):
+def get(url, tries=2, body=None):
+    head = {"User-Agent": "macro-us/1.0 (usage personnel)", "Accept": "*/*"}
+    if body:
+        head["Content-Type"] = "application/json"
     for n in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (macro-us, usage personnel)"})
-            with urllib.request.urlopen(req, timeout=30) as r:
+            req = urllib.request.Request(url, data=body, headers=head)
+            with urllib.request.urlopen(req, timeout=15) as r:
                 return r.read()
         except Exception:
             if n == tries - 1:
                 raise
-            time.sleep(3 * (n + 1))
+            time.sleep(3)
 
 
 # ---------- Indicateurs ----------
-# id: (série FRED, secours BLS, calcul, unité, décimales, fréquence)
+# id: (série FRED, série BLS, calcul, unité, décimales, fréquence)
 INDICATORS = {
     "cpi":      ("CPIAUCNS", "CUUR0000SA0", "yoy", "%", 1, "m"),
     "corecpi":  ("CPILFENS", "CUUR0000SA0L1E", "yoy", "%", 1, "m"),
@@ -48,29 +51,65 @@ INDICATORS = {
 
 def fred(sid):
     start = (NOW - timedelta(days=365 * 6)).date().isoformat()
-    text = get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}").decode("utf-8-sig")
-    rows = list(csv.reader(io.StringIO(text)))
-    if not rows or len(rows[0]) != 2 or rows[0][1] != sid:
-        raise ValueError("réponse FRED inattendue")
-    out = [(d, float(v) if v not in ("", ".") else None) for d, v in rows[1:] if d >= start]
+    key = os.environ.get("FRED_API_KEY")
+    if key:  # accès officiel avec clé gratuite, si elle est configurée
+        js = json.loads(get(f"https://api.stlouisfed.org/fred/series/observations?series_id={sid}&observation_start={start}&file_type=json&api_key={key}"))
+        rows = [(o["date"], o["value"]) for o in js["observations"]]
+    else:
+        text = get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}", tries=1).decode("utf-8-sig")
+        head, *rows = list(csv.reader(io.StringIO(text)))
+        if len(head) != 2 or head[1] != sid:
+            raise ValueError("réponse FRED inattendue")
+    out = [(d, float(v) if v not in ("", ".") else None) for d, v in rows if d >= start]
     if not out:
         raise ValueError("série vide")
     return out
 
 
-def bls(sid):
-    js = json.loads(get(f"https://api.bls.gov/publicAPI/v1/timeseries/data/{sid}"))
-    out = []
-    for r in js["Results"]["series"][0]["data"]:
-        if r["period"].startswith("M") and r["period"] != "M13":
-            try:
-                v = float(r["value"].replace(",", ""))
-            except ValueError:
-                v = None
-            out.append((f"{r['year']}-{r['period'][1:]}-01", v))
-    if not out:
-        raise ValueError("série BLS vide")
-    return sorted(out)
+# Sources officielles directes, chacune renvoie {indicateur: [(date, valeur)]}
+def bls():
+    ids = {v[1]: k for k, v in INDICATORS.items() if v[1]}
+    body = json.dumps({"seriesid": list(ids), "startyear": str(NOW.year - 6), "endyear": str(NOW.year)}).encode()
+    js = json.loads(get("https://api.bls.gov/publicAPI/v1/timeseries/data/", body=body))
+    res = {}
+    for s in js["Results"]["series"]:
+        rows = []
+        for r in s["data"]:
+            if r["period"][0] == "M" and r["period"] != "M13":
+                v = r["value"].replace(",", "")
+                rows.append((f"{r['year']}-{r['period'][1:]}-01", float(v) if re.fullmatch(r"-?[\d.]+", v) else None))
+        if rows:
+            res[ids[s["seriesID"]]] = sorted(rows)
+    if not res:
+        raise ValueError(str(js.get("message"))[:120])
+    return res
+
+
+def nyfed():
+    rows = json.loads(get("https://markets.newyorkfed.org/api/rates/unsecured/effr/last/300.json"))["refRates"]
+    rows.sort(key=lambda r: r["effectiveDate"])
+    return {"fedlow": [(r["effectiveDate"], r["targetRateFrom"]) for r in rows if r.get("targetRateTo")],
+            "fedhigh": [(r["effectiveDate"], r["targetRateTo"]) for r in rows if r.get("targetRateTo")]}
+
+
+def treasury():
+    res = {"us2y": [], "us10y": []}
+    for y in (NOW.year - 1, NOW.year):
+        url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+               f"{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&page&_format=csv")
+        for r in csv.DictReader(io.StringIO(get(url).decode("utf-8-sig"))):
+            d = datetime.strptime(r["Date"], "%m/%d/%Y").date().isoformat()
+            for k, col in (("us2y", "2 Yr"), ("us10y", "10 Yr")):
+                if r.get(col):
+                    res[k].append((d, float(r[col])))
+    return {k: sorted(v) for k, v in res.items()}
+
+
+def ecb():
+    root = ET.fromstring(get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"))
+    rows = [(day.get("time"), float(c.get("rate"))) for day in root.iter() if day.get("time")
+            for c in day if c.get("currency") == "USD"]
+    return {"eurusd": sorted(rows)}
 
 
 def month_back(d, n):
@@ -101,25 +140,25 @@ def transform(rows, kind):
 
 
 def indicators(old):
-    res = {}
-    for key, (fid, bid, kind, unit, dec, freq) in INDICATORS.items():
-        rows = None
+    raw = {}
+    for name, source in (("BLS", bls), ("Fed de New York", nyfed), ("Trésor", treasury), ("BCE", ecb)):
         try:
-            rows = fred(fid)
+            raw.update({k: v for k, v in source().items() if v})
         except Exception as e:
-            if bid:
-                try:
-                    rows = bls(bid)
-                except Exception as e2:
-                    e = e2
-            if rows is None:
-                errors.append(f"{key}: {e}")
-        pts = transform(rows, kind) if rows else []
+            errors.append(f"{name}: {e}")
+    fails = 0
+    for key, conf in INDICATORS.items():
+        if key not in raw and fails < 2:  # si FRED ne répond pas, inutile d'insister
+            try:
+                raw[key] = fred(conf[0])
+            except Exception as e:
+                fails += 1
+                errors.append(f"FRED {key}: {e}")
+    res = {}
+    for key, (_, _, kind, unit, dec, freq) in INDICATORS.items():
+        pts = transform(raw[key], kind) if key in raw else []
+        pts = [p for p in pts if p[1] is not None][-260:] if freq == "d" else pts[-60:]
         if pts:
-            if freq == "d":
-                pts = [p for p in pts if p[1] is not None][-260:]
-            else:
-                pts = pts[-60:]
             res[key] = {"unit": unit, "dec": dec, "freq": freq, "pts": pts}
         elif key in old:
             res[key] = old[key]
@@ -306,7 +345,11 @@ def main():
             old = json.load(f)
     except (OSError, ValueError):
         old = {}
-    data = {"ind": indicators(old.get("ind", {})), "events": calendar(old.get("events", [])), "news": news(old.get("news", []))}
+    # Indicateurs : une fois par heure suffit, et les quotas du BLS sont limités
+    ind, ind_t = old.get("ind", {}), old.get("ind_t", "")
+    if not ind or ind_t < (NOW - timedelta(minutes=55)).strftime("%Y-%m-%dT%H:%M:%SZ"):
+        ind, ind_t = indicators(ind), NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    data = {"ind": ind, "ind_t": ind_t, "events": calendar(old.get("events", [])), "news": news(old.get("news", []))}
     data["errors"] = errors
     data["generated"] = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(OUT, "w", encoding="utf-8") as f:
