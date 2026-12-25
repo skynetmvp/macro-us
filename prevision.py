@@ -53,27 +53,41 @@ FOMC = """2017-02-01 2017-03-15 2017-05-03 2017-06-14 2017-07-26 2017-09-20 2017
 2026-01-28 2026-03-18 2026-04-29 2026-06-17 2026-07-29 2026-09-16 2026-10-28 2026-12-09
 2027-01-27 2027-03-17 2027-04-28 2027-06-09 2027-07-28 2027-09-15 2027-10-27 2027-11-17""".split()
 KINDS = [("cpi", set(CPI)), ("jobs", set(JOBS)), ("fomc", set(FOMC))]
+MACRO = ("DGS2", "DGS10", "DFEDTARU", "CPIAUCNS")
 
 
 # ---------- Données ----------
-def fred(sid, tries=3):
+def fred(sid, tries=4):
     url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd=2015-12-01"
     for n in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "macro-us/1.0 (usage personnel)"})
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with urllib.request.urlopen(req, timeout=50) as r:
                 rows = list(csv.reader(io.StringIO(r.read().decode("utf-8-sig"))))
             if rows[0][-1] != sid:
                 raise ValueError("réponse FRED inattendue pour " + sid)
             return {d: float(v) for d, v in rows[1:] if v not in ("", ".")}
-        except Exception:
+        except Exception as e:
             if n == tries - 1:
-                raise
+                raise ValueError(f"{sid} : {e!r}")
             time.sleep(4)
 
 
 def load():
-    return {k: fred(k) for k in ("SP500", "VIXCLS", "DGS2", "DGS10", "DFEDTARU", "CPIAUCNS")}
+    raw = {"SP500": fred("SP500")}
+    try:
+        raw["VIXCLS"] = fred("VIXCLS", 2)
+    except ValueError:  # secours : l'historique officiel du Cboe
+        with urllib.request.urlopen("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", timeout=50) as r:
+            rows = list(csv.DictReader(io.StringIO(r.read().decode("utf-8-sig"))))
+        raw["VIXCLS"] = {datetime.strptime(x["DATE"], "%m/%d/%Y").date().isoformat(): float(x["CLOSE"]) for x in rows}
+    for k in MACRO:  # utiles, mais la fourchette se calcule aussi sans
+        try:
+            raw[k] = fred(k, 2)
+        except ValueError as e:
+            print("::warning::prévision, série absente : " + str(e))
+            break
+    return raw
 
 
 def fill(series, days):
@@ -366,7 +380,8 @@ def run(raw, old):
     years = {}
     for i, ok in zip(idx, in80):
         years.setdefault(days[i][:4], []).append(bool(ok))
-    dirn = direction(days, r, vix, m.g, *(fill(raw[k], days) for k in ("DGS2", "DGS10", "DFEDTARU")), raw["CPIAUCNS"])
+    macro = all(k in raw for k in MACRO)
+    dirn = {} if not macro else direction(days, r, vix, m.g, *(fill(raw[k], days) for k in ("DGS2", "DGS10", "DFEDTARU")), raw["CPIAUCNS"])
     # Prévisions déjà publiées, comparées à ce qui s'est passé
     log = [x for x in old.get("log", []) if x["d"] != last]
     pos = {d: i for i, d in enumerate(days)}
@@ -384,8 +399,8 @@ def run(raw, old):
         "vol": {"now": lev(m.h[-1]), "garch": lev(m.g[-1]), "vix": lev(m.g[-1] * math.exp(m.gap[-1])), "usual": round(typical * float(np.std(m.z)), 1)},
         "cal": {"boost": {k: round(float(b), 2) for (k, _), b in zip(KINDS, m.b)},
                 "wide": round(float(np.subtract(*np.quantile(end, [.9, .1])) / np.subtract(*np.quantile(flat, [.9, .1])) - 1), 3)},
-        "sens": sensitivity(days, r, fill(raw["DGS2"], days), kinds),
-        "dir": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in dirn.items()},
+        "macro": macro, "sens": sensitivity(days, r, fill(raw["DGS2"], days), kinds) if macro else old.get("sens", {}),
+        "dir": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in dirn.items()} or old.get("dir", {}),
         "test": {"n": bt["n"], "from": days[bt["from"]], **{k: round(bt[k], 3) for k in ("in50", "in80", "in95", "below", "above", "up")},
                  "gain": {k: round(v, 3) for k, v in bt["gain"].items()}, "years": {k: round(float(np.mean(v)), 2) for k, v in years.items() if len(v) > 100}},
         "log": log[-90:],
@@ -403,7 +418,7 @@ def main():
     if old.get("v") == VERSION and old.get("seen", "") > (NOW - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"):
         return
     raw = load()
-    if old.get("v") == VERSION and old.get("ref") == max(raw["SP500"]):
+    if old.get("v") == VERSION and old.get("ref") == max(raw["SP500"]) and (old.get("macro") or not all(k in raw for k in MACRO)):
         new = old
     else:
         new = run(raw, old)
