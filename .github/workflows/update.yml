@@ -32,7 +32,7 @@ jobs:
       - run: |
           python3 icon.py
           mkdir _site
-          cp index.html vue.js dca.js sw.js manifest.webmanifest icon-180.png icon-512.png data.json _site/
+          cp index.html *.js manifest.webmanifest icon-180.png icon-512.png data.json _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
