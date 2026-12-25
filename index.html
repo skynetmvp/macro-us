@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Macro US</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Macro US">
+<meta name="theme-color" content="#E9F0EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14231D" media="(prefers-color-scheme: dark)">
+<style>
+:root{--paper:#E9F0EA;--sheet:#F7FAF6;--ink:#14291F;--soft:#50655A;--rule:#C6D4C9;--green:#1C6E4A;--seal:#A33A22;--onband:#F2F7F1;--band:#174E37}
+@media(prefers-color-scheme:dark){:root{--paper:#14231D;--sheet:#1C2F27;--ink:#E6EFE7;--soft:#A0B4A7;--rule:#345044;--green:#5DB88A;--seal:#F09A80;--onband:#F2F7F1;--band:#23614A}}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--paper);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))}
+main,header{max-width:640px;margin:auto;padding:0 18px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:4px}
+.num,h1,h2{font-family:ui-serif,"New York",Georgia,serif;font-variant-numeric:lining-nums tabular-nums}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:14px;padding-bottom:12px}
+h1{font-size:28px;font-weight:600;letter-spacing:-.01em}
+#refresh{min-height:44px;font-size:13px;color:var(--soft);text-align:right}
+#refresh b{display:block;color:var(--green);font-weight:600;font-size:15px}
+#note{background:var(--sheet);border-left:3px solid var(--seal);padding:12px 14px;margin-bottom:16px;font-size:15px}
+section[hidden],#note[hidden]{display:none}
+.next{display:block;width:100%;background:var(--band);color:var(--onband);padding:16px 18px;border-radius:4px}
+.next p{font-size:14px;opacity:.88}.next .what{font:600 21px/1.25 ui-serif,"New York",Georgia,serif;opacity:1;margin:2px 0}
+.hero{padding:22px 0 6px}
+.hero .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.hero .num{white-space:nowrap;font-size:60px;line-height:1;font-weight:500;letter-spacing:-.03em}
+.hero small{color:var(--soft);font-size:14px;text-align:right}
+h2{font-size:20px;font-weight:600;margin:26px 0 4px}
+.row{display:grid;grid-template-columns:1fr 68px auto;gap:12px;align-items:center;width:100%;min-height:62px;padding:9px 0;border-top:1px solid var(--rule)}
+.row span.l{font-weight:500}.row small,.meta{display:block;color:var(--soft);font-size:13px;font-weight:400}
+.row .v{text-align:right;min-width:84px}.row .num{font-size:22px;white-space:nowrap}
+svg{display:block;width:100%;overflow:visible}
+svg text{font:12px -apple-system,system-ui,sans-serif;fill:var(--soft)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}
+.chips button{white-space:nowrap;min-height:44px;padding:0 15px;border:1px solid var(--rule);border-radius:22px;font-size:15px}
+.chips [aria-pressed=true]{background:var(--band);border-color:var(--band);color:var(--onband)}
+.day{font:600 17px/1.3 ui-serif,"New York",Georgia,serif;padding:20px 0 7px}
+.day:first-child{padding-top:4px}
+.ev{display:grid;grid-template-columns:52px 1fr;gap:10px;padding:11px 0;border-top:1px solid var(--rule)}
+.ev time{font-variant-numeric:tabular-nums;color:var(--soft);font-size:15px;padding-top:1px}
+.ev.l3 strong{font-weight:700}.ev strong{font-weight:500}
+.imp{color:var(--seal);font-size:13px;font-weight:600}
+.ev.past{opacity:.55}
+.ev table{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.ev td,.ev th{padding:3px 0 3px 8px;text-align:right;font-weight:400;font-variant-numeric:tabular-nums;vertical-align:top}
+.ev th:first-child,.ev td:first-child{text-align:left;padding-left:0}.ev th{color:var(--soft);font-size:13px}
+.ev a,.linkish{color:var(--green);font-size:14px}
+.news{display:block;padding:13px 0;border-top:1px solid var(--rule);color:inherit;text-decoration:none}
+.news b{display:block;font-weight:500;font-size:17px;line-height:1.32}
+.new{color:var(--seal);font-weight:600}
+.empty{padding:36px 0;color:var(--soft);max-width:36ch}.empty h2{color:var(--ink);margin:0 0 8px}
+nav{position:fixed;inset:auto 0 0;background:var(--sheet);border-top:1px solid var(--rule);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;max-width:160px;min-height:58px;text-align:center;font-size:13px;color:var(--soft);border-top:3px solid transparent}
+nav [aria-selected=true]{color:var(--green);font-weight:600;border-top-color:var(--green)}
+dialog{border:0;padding:0;background:var(--sheet);color:var(--ink);width:100%;max-width:640px;max-height:88dvh;margin:auto auto 0;border-radius:14px 14px 0 0;overflow-y:auto}
+dialog::backdrop{background:rgba(8,20,14,.55)}
+.sheet{padding:18px 18px calc(24px + env(safe-area-inset-bottom))}
+.sheet .bar{display:flex;justify-content:space-between;align-items:center;gap:12px}.sheet h2{margin:0;font-size:23px}
+.sheet .bar button{min-width:60px;min-height:44px;color:var(--green);text-align:right;font-weight:600}
+.sheet .big{font-size:44px;line-height:1.1;margin:4px 0}.sheet p{margin:12px 0}
+.vals{width:100%;border-collapse:collapse;font-size:15px}.vals td{padding:8px 0;border-top:1px solid var(--rule)}.vals td+td{text-align:right}
+</style>
+</head>
+<body>
+<header><h1 id="title">Indicateurs</h1><button id="refresh"><b>Actualiser</b><span id="when"></span></button></header>
+<main>
+  <div id="note" role="status" hidden></div>
+  <section id="ind"></section>
+  <section id="agenda" hidden></section>
+  <section id="news" hidden></section>
+  <section id="pf" hidden><div class="empty"><h2>Portefeuille à venir</h2><p>LEP, PEE Société Générale, PEA Fortuneo et or auront leur suivi ici. Les montants resteront sur ce téléphone.</p></div></section>
+</main>
+<nav role="tablist" aria-label="Sections">
+  <button role="tab" data-tab="ind">Indicateurs</button><button role="tab" data-tab="agenda">Agenda</button><button role="tab" data-tab="news">News</button><button role="tab" data-tab="pf">Portefeuille</button>
+</nav>
+<dialog id="dlg"><div class="sheet" id="sheet"></div></dialog>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const TABS={ind:"Indicateurs",agenda:"Agenda",news:"News",pf:"Portefeuille"};
+const INFO={
+ cpi:["Inflation CPI","sur 1 an","Hausse des prix payés par les ménages américains sur 12 mois. Au-dessus des attentes, le marché craint des taux élevés plus longtemps, ce qui pèse souvent sur les actions."],
+ corecpi:["CPI sous-jacent","sur 1 an","Le CPI sans l'énergie ni l'alimentation, trop volatiles. Il montre mieux la tendance de fond."],
+ cpim:["CPI mensuel","sur 1 mois","Variation des prix sur le dernier mois, corrigée des variations saisonnières. Un rythme de 0,2 % par mois correspond à environ 2,4 % par an."],
+ pce:["Inflation PCE","sur 1 an","L'autre mesure des prix à la consommation. C'est sur elle que porte l'objectif de 2 % de la Fed."],
+ corepce:["PCE sous-jacent","sur 1 an","Le PCE sans l'énergie ni l'alimentation. La Fed le suit de près pour juger la tendance."],
+ unrate:["Taux de chômage","","Part des actifs sans emploi qui en cherchent un. Une hausse rapide signale un ralentissement et peut pousser la Fed à baisser ses taux."],
+ payrolls:["Emplois créés","sur 1 mois","Nombre d'emplois salariés créés ou détruits dans le mois, hors agriculture, en milliers. C'est le chiffre vedette du rapport sur l'emploi. Il est souvent révisé."],
+ claims:["Inscriptions au chômage","par semaine","Nouvelles demandes d'allocations chômage, en milliers. C'est l'un des signaux les plus rapides sur l'emploi."],
+ gdp:["Croissance du PIB","rythme annualisé","Croissance du trimestre, ramenée à un rythme annuel et corrigée de l'inflation. Elle n'est pas comparable telle quelle au chiffre trimestriel français."],
+ fedhigh:["Taux directeur de la Fed","haut de la fourchette","La Fed fixe une fourchette pour les taux à très court terme. Elle influence les crédits, les obligations et la valorisation des actions."],
+ us10y:["Taux américain 10 ans","","Rendement de l'emprunt d'État à 10 ans. C'est la référence mondiale. Quand il monte vite, les actions chères souffrent souvent."],
+ us2y:["Taux américain 2 ans","","Rendement à 2 ans, très sensible à ce que le marché attend de la Fed. S'il dépasse le 10 ans, la courbe est dite inversée."],
+ eurusd:["Euro en dollars","","Combien vaut 1 euro en dollars. Quand l'euro monte, un placement en dollars non couvert vaut moins une fois converti en euros."]};
+const GROUPS=[["Prix",["corecpi","cpim","pce","corepce"]],["Emploi",["unrate","payrolls","claims"]],["Croissance",["gdp"]],["Taux et change",["fedhigh","us10y","us2y","eurusd"]]];
+let D=null,filterE=store.get("fe")||"imp",filterN="all",prevSeen=store.get("seen")||"",loading=false;
+
+const nf=(v,d,sign)=>{let r=+v.toFixed(d);if(r===0)r=0;return r.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d,signDisplay:sign?"exceptZero":"auto"})};
+const U={"%":" %",k:" k",$:" $"};
+const fmt=(k,v)=>{const i=D.ind[k];return nf(v,i.dec,["payrolls","cpim","gdp"].includes(k))+U[i.unit]};
+const period=(k,d,long)=>{const i=D.ind[k],t=new Date(d+"T12:00:00Z");
+ if(i.freq==="q")return"T"+(Math.floor(t.getUTCMonth()/3)+1)+" "+t.getUTCFullYear();
+ return t.toLocaleDateString("fr-FR",i.freq==="m"?{month:long?"long":"short",year:"numeric"}:{day:"numeric",month:"short",year:long?"numeric":undefined})};
+const known=k=>D.ind[k]?D.ind[k].pts.filter(p=>p[1]!=null):[];
+const main=k=>{const p=known(k).at(-1);if(k==="fedhigh"){const lo=known("fedlow").at(-1);if(lo)return nf(lo[1],2)+" à "+nf(p[1],2)+" %"}return fmt(k,p[1])};
+// Pour le taux Fed, "avant" = dernier niveau différent
+const before=k=>{const p=known(k);if(k==="fedhigh")return p.findLast(x=>x[1]!==p.at(-1)[1]);return p.at(-2)};
+
+const NS="http://www.w3.org/2000/svg",sv=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+function path(pts,x,y){let d="",pen=false;pts.forEach((p,i)=>{if(p[1]==null){pen=false;return}d+=(pen?"L":"M")+x(i).toFixed(1)+" "+y(p[1]).toFixed(1);pen=true});return d}
+function spark(k){const pts=D.ind[k].pts.slice(-(D.ind[k].freq==="d"?90:24)),v=pts.map(p=>p[1]).filter(a=>a!=null),lo=Math.min(...v),hi=Math.max(...v),r=hi-lo||1;
+ const s=sv("svg",{viewBox:"0 0 68 28","aria-hidden":"true"}),x=i=>2+i*62/(pts.length-1||1),y=a=>hi===lo?14:25-(a-lo)/r*22;
+ s.append(sv("path",{d:path(pts,x,y),fill:"none",stroke:"var(--green)","stroke-width":1.75,"stroke-linejoin":"round"}),sv("circle",{cx:x(pts.length-1),cy:y(pts.at(-1)[1]),r:2.5,fill:"var(--green)"}));return s}
+function chart(k,target,onpick){
+ const pts=D.ind[k].pts,W=Math.min(innerWidth,640)-36,H=190,L=4,R=44,T=12,B=24,v=pts.map(p=>p[1]).filter(a=>a!=null);
+ let lo=Math.min(...v),hi=Math.max(...v);if(target!=null){lo=Math.min(lo,target);hi=Math.max(hi,target)}
+ const raw=(hi-lo||1)/3,m=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(a=>a*m).find(a=>a>=raw);
+ lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;if(hi===lo)hi+=st;
+ const x=i=>L+i*(W-L-R)/(pts.length-1||1),y=a=>T+(hi-a)/(hi-lo)*(H-T-B);
+ const s=sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":`${INFO[k][0]}, évolution. Dernière valeur ${main(k)}.`});s.style.touchAction="pan-y";
+ const tx=(X,Y,t,a)=>{const e=sv("text",{x:X,y:Y,"text-anchor":a||"start"});e.textContent=t;s.append(e);return e};
+ const dec=Math.max(0,-Math.floor(Math.log10(st)+1e-9))+(Math.abs(st/m-2.5)<1e-9?1:0);
+ for(let a=lo;a<=hi+st/9;a+=st){s.append(sv("line",{x1:L,x2:W-R,y1:y(a),y2:y(a),stroke:"var(--rule)","stroke-width":1}));tx(W-R+8,y(a)+4,nf(a,dec))}
+ tx(L,H-4,period(k,pts[0][0],true));tx(W-R,H-4,period(k,pts.at(-1)[0],true),"end");
+ if(target!=null){s.append(sv("line",{x1:L,x2:W-R,y1:y(target),y2:y(target),stroke:"var(--seal)","stroke-width":1.5,"stroke-dasharray":"5 4"}));const t=tx(L+2,y(target)-6,"Objectif Fed : "+nf(target,0)+" %");t.style.fill="var(--seal)"}
+ s.append(sv("path",{d:path(pts,x,y),fill:"none",stroke:"var(--green)","stroke-width":2.25,"stroke-linejoin":"round","stroke-linecap":"round"}));
+ const cur=sv("line",{y1:T,y2:H-B,stroke:"var(--soft)","stroke-width":1,opacity:0}),dot=sv("circle",{r:4.5,fill:"var(--green)",stroke:"var(--paper)","stroke-width":2});
+ const put=(i,on)=>{cur.setAttribute("x1",x(i));cur.setAttribute("x2",x(i));cur.setAttribute("opacity",on?1:0);dot.setAttribute("cx",x(i));dot.setAttribute("cy",y(pts[i][1]))};
+ const end=()=>{put(pts.length-1,0);onpick(null)};
+ const mv=e=>{const r=s.getBoundingClientRect(),i0=((e.clientX-r.left)*W/r.width-L)/(W-L-R)*(pts.length-1);let b=-1;pts.forEach((p,i)=>{if(p[1]!=null&&(b<0||Math.abs(i-i0)<Math.abs(b-i0)))b=i});put(b,1);onpick(pts[b])};
+ s.append(cur,dot);put(pts.length-1,0);
+ s.addEventListener("pointerdown",mv);s.addEventListener("pointermove",mv);s.addEventListener("pointerleave",end);s.addEventListener("pointercancel",end);
+ return s}
+
+function openInd(k){
+ const [name,sub,txt]=INFO[k],b=$("#sheet");b.replaceChildren();
+ const bar=el("div","bar"),close=el("button","","Fermer");close.onclick=()=>$("#dlg").close();bar.append(el("h2","",name),close);
+ const big=el("div","num big",main(k)),lab=el("div","meta"),last=known(k).at(-1);
+ const reset=p=>{big.textContent=p?fmt(k,p[1]):main(k);lab.textContent=[period(k,(p||last)[0],true),sub].filter(Boolean).join(", ")};reset(null);
+ b.append(bar,big,lab,chart(k,k==="pce"||k==="corepce"?2:null,reset),el("p","",txt));
+ const t=el("table","vals");known(k).slice(-6).reverse().forEach(p=>{const r=el("tr");r.append(el("td","",period(k,p[0],true)),el("td","num",fmt(k,p[1])));t.append(r)});
+ b.append(t,el("p","meta","Source : "+(["us10y","us2y","fedhigh","eurusd"].includes(k)?"Réserve fédérale":k==="gdp"||k.includes("pce")?"BEA":k==="claims"?"Département du Travail":"BLS")+", via FRED."));
+ $("#dlg").showModal();b.parentNode.scrollTop=0}
+
+const dayKey=t=>new Date(t).toLocaleDateString("fr-CA");
+const hour=t=>new Date(t).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+function rel(t){const n=Math.round((new Date(dayKey(t))-new Date(dayKey(Date.now())))/864e5),mn=Math.max(1,Math.round((new Date(t)-Date.now())/6e4));
+ if(n===0)return mn<60?`Dans ${mn} min`:`Aujourd'hui à ${hour(t)}`;return(n===1?"Demain":`Dans ${n} jours`)+` à ${hour(t)}`}
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+
+function drawInd(){
+ const box=$("#ind");box.replaceChildren();
+ const nx=D.events.find(e=>e.level===3&&new Date(e.t)>Date.now());
+ if(nx){const b=el("button","next");b.append(el("p","","Prochain rendez-vous important"),el("p","what",nx.title),el("p","",rel(nx.t)+", "+new Date(nx.t).toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})));b.onclick=()=>tab("agenda");box.append(b)}
+ if(known("cpi").length>1){const h=el("div","hero"),top=el("div","top"),n=el("div","num"),s=el("small");
+  const reset=p=>{const q=p||known("cpi").at(-1);n.textContent=fmt("cpi",q[1]);s.textContent="Inflation CPI sur 1 an, "+period("cpi",q[0],true)};reset(null);
+  top.append(n,s);h.append(top,chart("cpi",null,reset));const more=el("button","linkish","Comprendre ce chiffre");more.style.minHeight="44px";more.onclick=()=>openInd("cpi");h.append(more);box.append(h)}
+ for(const [g,ks] of GROUPS){const ok=ks.filter(k=>known(k).length);if(!ok.length)continue;box.append(el("h2","",g));
+  ok.forEach(k=>{const r=el("button","row"),l=el("span","l",INFO[k][0]),v=el("span","v"),b=before(k);
+   l.append(el("small","",[k==="fedhigh"?"fourchette":INFO[k][1],period(k,known(k).at(-1)[0])].filter(Boolean).join(", ")));
+   v.append(el("span","num",main(k)));if(b)v.append(el("small","","avant : "+(k==="fedhigh"?"max. ":"")+fmt(k,b[1])));
+   r.append(l,spark(k),v);r.onclick=()=>openInd(k);box.append(r)})}
+}
+function chips(items,cur,pick){const c=el("div","chips");items.forEach(([k,n])=>{const b=el("button","",n);b.setAttribute("aria-pressed",k===cur);b.onclick=()=>pick(k);c.append(b)});return c}
+function drawAgenda(){
+ const box=$("#agenda");box.replaceChildren(chips([["imp","Les plus importants"],["fed","Fed"],["all","Tout"]],filterE,k=>{filterE=k;store.set("fe",k);drawAgenda()}));
+ const today=dayKey(Date.now()),list=D.events.filter(e=>dayKey(e.t)>=today&&(filterE==="all"||(filterE==="imp"?e.level>=2:["fomc","speech","minutes","beige"].includes(e.kind))));
+ if(!list.length)box.append(el("p","empty","Aucun événement connu pour ce filtre."));
+ const wrap=el("div");let last="";
+ list.forEach(e=>{const k=dayKey(e.t);if(k!==last){last=k;const n=Math.round((new Date(k)-new Date(today))/864e5);
+   wrap.append(el("div","day",(n===0?"Aujourd'hui, ":n===1?"Demain, ":"")+(s=>n<2?s:cap(s))(new Date(e.t).toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:k.slice(0,4)!==today.slice(0,4)?"numeric":undefined}))))}
+  const r=el("div","ev l"+e.level+(new Date(e.t)<Date.now()?" past":"")),b=el("div");b.append(el("strong","",e.title));
+  if(e.level===3)b.append(el("div","imp","Fort impact"));if(e.sub)b.append(el("div","meta",e.sub));
+  if(e.figs.length){const t=el("table"),h=el("tr");["","Attendu","Précédent"].forEach(x=>h.append(el("th","",x)));t.append(h);e.figs.forEach(f=>{const q=el("tr");[f.n||"Chiffre",f.f||"n.c.",f.p||"n.c."].map((x,i)=>i?x.replace(".",","):x).forEach(x=>q.append(el("td","",x)));t.append(q)});b.append(t)}
+  if(/^https?:/.test(e.link)){const a=el("a","","Voir sur le site");a.href=e.link;a.target="_blank";a.rel="noopener";b.append(a)}
+  r.append(el("time","",hour(e.t)),b);wrap.append(r)});box.append(wrap)}
+function ago(t){const m=Math.round((Date.now()-new Date(t))/6e4);if(m<1)return"à l'instant";if(m<60)return`il y a ${m} min`;if(m<1440)return`il y a ${Math.round(m/60)} h`;return new Date(t).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}
+function drawNews(){
+ const box=$("#news");box.replaceChildren(chips([["all","Tout"],["marches","Marchés"],["fed","Fed"],["francais","En français"]],filterN,k=>{filterN=k;drawNews()}));
+ const l=D.news.filter(n=>filterN==="all"||n.tag===filterN);if(!l.length)box.append(el("p","empty","Pas de news récentes ici. Essaie « Tout »."));
+ l.forEach(n=>{const a=el("a","news");if(/^https?:/.test(n.link))a.href=n.link;a.target="_blank";a.rel="noopener";const m=el("span","meta",n.src+", "+ago(n.t));if(prevSeen&&n.t>prevSeen){m.append(" ");m.append(el("span","new","Nouveau"))}a.append(el("b","",n.title),m);box.append(a)})}
+
+function tab(k){for(const t in TABS)$("#"+t).hidden=t!==k;document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===k));$("#title").textContent=TABS[k];$("#refresh").style.visibility=k==="pf"?"hidden":"";scrollTo(0,0)}
+function note(t){$("#note").hidden=!t;$("#note").textContent=t||""}
+async function load(){
+ if(loading)return;loading=true;$("#when").textContent="Chargement…";
+ try{const r=await fetch("data.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)throw r.status;const d=await r.json();if(!d.generated)throw 404;D=d;
+  drawInd();drawAgenda();drawNews();
+  if(D.news[0])store.set("seen",D.news[0].t);
+  const h=(Date.now()-new Date(D.generated))/36e5;
+  note(!navigator.onLine?"Pas de connexion : voici les dernières données reçues.":h>6?"Les données ont plus de 6 heures. Vérifie l'onglet Actions de ton dépôt GitHub.":"");
+ }catch(e){note(D?"Actualisation impossible. Voici les dernières données reçues.":e===404?"Pas encore de données. Sur GitHub, ouvre Actions, « Mise a jour », puis « Run workflow ».":"Chargement impossible. Vérifie ta connexion, puis touche « Actualiser ».")}
+ $("#when").textContent=D?"Données : "+ago(D.generated):"";loading=false}
+$("#refresh").onclick=load;
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+$("#dlg").addEventListener("click",e=>{if(e.target===$("#dlg"))$("#dlg").close()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+tab("ind");load();
+</script>
+</body>
+</html>
