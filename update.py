@@ -367,10 +367,10 @@ def main():
         old = {}
     # Indicateurs : une fois par heure suffit, et les quotas du BLS sont limités
     ind, ind_t = old.get("ind", {}), old.get("ind_t", "")
-    if not ind or ind_t < (NOW - timedelta(minutes=55)).strftime("%Y-%m-%dT%H:%M:%SZ"):
+    if not ind or "hist" not in old or ind_t < (NOW - timedelta(minutes=55)).strftime("%Y-%m-%dT%H:%M:%SZ"):
         ind, ind_t = indicators(ind), NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     data = {"ind": ind, "ind_t": ind_t, "events": calendar(old.get("events", [])), "news": news(old.get("news", []))}
-    data["errors"] = errors
+    data["errors"], data["hist"] = errors, 1
     data["generated"] = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
