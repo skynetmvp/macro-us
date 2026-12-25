@@ -1,7 +1,8 @@
 """Fourchette probable du S&P 500 sur 10 séances, écrite dans prev.json.
-Volatilité GJR-GARCH mélangée au VIX, chocs rééchantillonnés (filtered historical simulation),
+Volatilité GJR-GARCH mélangée à celle des options (VIX 9 et 30 jours), chocs rééchantillonnés (filtered historical simulation),
 jours CPI / emploi / Fed plus agités, et test glissant sur le passé sans regarder l'avenir.
-Seuls des résultats en % sont publiés, jamais les cours : l'indice appartient à S&P et le VIX au Cboe."""
+Seuls des résultats en % sont publiés, jamais les cours : l'indice appartient à S&P et le VIX au Cboe.
+Sources : Cboe (indice et volatilités), Trésor et Fed de New York (taux), BLS (inflation)."""
 import csv, io, json, math, os, sys, time, urllib.request
 from datetime import date, datetime, timedelta, timezone
 import numpy as np
@@ -9,11 +10,11 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "prev.json")
 NOW = datetime.now(timezone.utc)
-VERSION = 1
+VERSION = 2
 H = 10            # séances
-WEIGHT = 0.5      # part du VIX dans le mélange, fixée d'avance
-FADE = 0.95       # l'écart entre VIX et GARCH se résorbe de 5 % par séance
-FIRST = 750       # séances d'apprentissage avant le premier test
+WEIGHT = 0.5      # part des options dans le mélange, fixée d'avance
+FADE = 0.95       # l'écart entre options et GARCH se résorbe de 5 % par séance
+FIRST = 1500      # séances d'apprentissage avant le premier test
 STEP = 63         # réestimation tous les trimestres
 QS = np.array([2.5, 5, 10, 25, 50, 75, 90, 95, 97.5]) / 100
 GRID = np.arange(0.05, 0.96, 0.05)
@@ -53,40 +54,70 @@ FOMC = """2017-02-01 2017-03-15 2017-05-03 2017-06-14 2017-07-26 2017-09-20 2017
 2026-01-28 2026-03-18 2026-04-29 2026-06-17 2026-07-29 2026-09-16 2026-10-28 2026-12-09
 2027-01-27 2027-03-17 2027-04-28 2027-06-09 2027-07-28 2027-09-15 2027-10-27 2027-11-17""".split()
 KINDS = [("cpi", set(CPI)), ("jobs", set(JOBS)), ("fomc", set(FOMC))]
-MACRO = ("DGS2", "DGS10", "DFEDTARU", "CPIAUCNS")
+START = "2011-01-04"  # début du VIX à 9 jours
+KNOWN = "2017-01-01"  # début des dates CPI, emploi et Fed ci-dessus
 
 
 # ---------- Données ----------
-def fred(sid, tries=4):
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd=2015-12-01"
+def get(url, body=None, tries=3):
+    head = {"User-Agent": "macro-us/1.0 (usage personnel)"}
+    if body:
+        head["Content-Type"] = "application/json"
     for n in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "macro-us/1.0 (usage personnel)"})
-            with urllib.request.urlopen(req, timeout=50) as r:
-                rows = list(csv.reader(io.StringIO(r.read().decode("utf-8-sig"))))
-            if rows[0][-1] != sid:
-                raise ValueError("réponse FRED inattendue pour " + sid)
-            return {d: float(v) for d, v in rows[1:] if v not in ("", ".")}
+            with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=head), timeout=30) as r:
+                return r.read().decode("utf-8-sig")
         except Exception as e:
             if n == tries - 1:
-                raise ValueError(f"{sid} : {e!r}")
+                raise ValueError(f"{url[:70]} : {e!r}")
             time.sleep(4)
 
 
-def load():
-    raw = {"SP500": fred("SP500")}
-    try:
-        raw["VIXCLS"] = fred("VIXCLS", 2)
-    except ValueError:  # secours : l'historique officiel du Cboe
-        with urllib.request.urlopen("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", timeout=50) as r:
-            rows = list(csv.DictReader(io.StringIO(r.read().decode("utf-8-sig"))))
-        raw["VIXCLS"] = {datetime.strptime(x["DATE"], "%m/%d/%Y").date().isoformat(): float(x["CLOSE"]) for x in rows}
-    for k in MACRO:  # utiles, mais la fourchette se calcule aussi sans
-        try:
-            raw[k] = fred(k, 2)
-        except ValueError as e:
-            print("::warning::prévision, série absente : " + str(e))
-            break
+def day(us):
+    return datetime.strptime(us, "%m/%d/%Y").date().isoformat()
+
+
+def cboe(name, col):
+    rows = csv.DictReader(io.StringIO(get(f"https://cdn-api.cboe.com/api/global/us_indices/daily_prices/{name}_History.csv")))
+    out = {day(x["DATE"]): float(x[col]) for x in rows if x.get(col) and float(x[col]) > 0}
+    if len(out) < 2000:
+        raise ValueError(name + " : historique incomplet")
+    return {d: v for d, v in out.items() if d >= START}
+
+
+def rates():
+    y2, y10 = {}, {}
+    for y in range(2016, NOW.year + 1):
+        url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+               f"{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&page&_format=csv")
+        for x in csv.DictReader(io.StringIO(get(url))):
+            if x.get("2 Yr") and x.get("10 Yr"):
+                y2[day(x["Date"])], y10[day(x["Date"])] = float(x["2 Yr"]), float(x["10 Yr"])
+    rows = json.loads(get(f"https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2016-01-04&endDate={NOW.date()}"))["refRates"]
+    return {"y2": y2, "y10": y10, "fed": {x["effectiveDate"]: float(x["targetRateTo"]) for x in rows if x.get("targetRateTo")}}
+
+
+def prices(old):
+    """Indice CPI mensuel, redemandé seulement après une nouvelle publication (quota du BLS)."""
+    out = max(d for d in CPI if d <= NOW.date().isoformat())
+    if old.get("cpi") and old.get("cpi_t") == out and out < NOW.date().isoformat():
+        return old["cpi"], out
+    body = json.dumps({"seriesid": ["CUUR0000SA0"], "startyear": str(NOW.year - 9), "endyear": str(NOW.year)}).encode()
+    got = json.loads(get("https://api.bls.gov/publicAPI/v1/timeseries/data/", body))["Results"]["series"][0]["data"]
+    new = {f"{x['year']}-{x['period'][1:]}": float(x["value"]) for x in got if x["period"] != "M13" and x["value"].replace(".", "").isdigit()}
+    if not new:
+        raise ValueError("BLS : réponse vide")
+    return dict(sorted({**old.get("cpi", {}), **new}.items())), out
+
+
+def load(old):
+    raw = {"SPX": cboe("SPX", "SPX"), "VIX": cboe("VIX", "CLOSE"), "VIX9D": cboe("VIX9D", "CLOSE")}
+    try:  # utiles, mais la fourchette se calcule aussi sans
+        raw.update(rates())
+        raw["cpi"], raw["cpi_t"] = prices(old)
+    except Exception as e:
+        print("::warning::prévision, taux ou CPI absents : " + str(e).replace("\n", " "))
+        raw = {k: raw[k] for k in ("SPX", "VIX", "VIX9D")}
     return raw
 
 
@@ -191,13 +222,15 @@ def fit(r, start=(1.0, 0.0, -1.5)):
     return params(u, var), u, var
 
 
-def boost(z2, kinds, upto):
+def boost(z2, kinds, upto, lo=0):
     """Combien un jour CPI, emploi ou Fed remue plus qu'un jour ordinaire, ramené vers 1 car peu d'exemples."""
-    cap = np.minimum(z2[:upto], 12)
-    plain = cap[kinds[:upto].sum(1) == 0].mean()
+    kinds, cap = kinds[lo:upto], np.minimum(z2[lo:upto], 12)
+    if len(cap) < 250:
+        return np.ones(kinds.shape[1])
+    plain = cap[kinds.sum(1) == 0].mean()
     out = []
     for k in range(kinds.shape[1]):
-        x = cap[kinds[:upto, k] > 0]
+        x = cap[kinds[:, k] > 0]
         n = len(x)
         out.append(max(1.0, 1 + (x.mean() / plain - 1) * n / (n + 30)) if n else 1.0)
     return np.array(out)
@@ -209,7 +242,8 @@ def mult(kinds, b):
 
 # ---------- Modèle complet, estimé sur les séances < upto ----------
 class Model:
-    def __init__(self, r, vix, kinds, upto, w=WEIGHT, events=True, start=(1.0, 0.0, -1.5)):
+    def __init__(self, r, imp, kinds, upto, lo, w=WEIGHT, events=True, start=(1.0, 0.0, -1.5)):
+        """imp : variance par séance lue dans les options chaque soir ; kinds couvre aussi les H séances à venir."""
         R = r[:upto]
         self.w = w
         # Tendance : rendement moyen observé, ramené vers 6 % par an
@@ -219,12 +253,14 @@ class Model:
         self.b = np.ones(kinds.shape[1])
         if events:
             h = filt(p, x[:upto], var)[:-1]
-            self.b = boost(x[:upto] ** 2 / h, kinds, upto)
+            self.b = boost(x[:upto] ** 2 / h, kinds, upto, lo)
             p, u, var = fit(x[:upto] / np.sqrt(mult(kinds[:upto], self.b)), u)
         self.p, self.u, self.var = p, u, var
         self.m = mult(kinds, self.b)
         self.g = filt(p, x / np.sqrt(self.m[:len(x)]), var)               # variance GARCH, veille
-        v = np.concatenate([[np.nan], (vix / 100) ** 2 / 252])     # VIX de la veille
+        # Options de la veille, sans la part due aux publications des H séances suivantes (déjà comptée dans m)
+        ahead = np.convolve(self.m, np.ones(H) / H, "valid")[:len(x) + 1]
+        v = np.concatenate([[np.nan], imp]) / ahead
         ok = np.isfinite(v[:upto])
         scale = np.exp(np.mean(np.log(self.g[:upto][ok]) - np.log(v[:upto][ok])))
         self.gap = np.where(np.isfinite(v), np.log(v * scale) - np.log(self.g), 0.0)
@@ -256,11 +292,11 @@ def crps(q, y):
     return float(np.mean(np.maximum(GRID * d, (GRID - 1) * d)) * 2)
 
 
-def backtest(r, vix, kinds):
+def backtest(r, imp, kinds, lo):
     N = len(r)
     stops = list(range(FIRST, N - H + 1, STEP))
     cum = np.array([r[i:i + H].sum() for i in range(N - H + 1)])
-    var = {"complet": (WEIGHT, True), "sans_calendrier": (WEIGHT, False), "garch_seul": (0.0, True), "vix_seul": (1.0, True)}
+    var = {"complet": (WEIGHT, True), "sans_calendrier": (WEIGHT, False), "garch_seul": (0.0, True), "options_seules": (1.0, True)}
     res, cover, prob, y_all = {k: [] for k in var}, [], [], []
     base = []
     starts = {k: (1.0, 0.0, -1.5) for k in var}
@@ -271,7 +307,7 @@ def backtest(r, vix, kinds):
         past = cum[:s - H + 1]                                    # fenêtres déjà terminées
         base.append(np.tile(np.quantile(past, GRID), (len(o), 1)))
         for k, (w, ev) in var.items():
-            m = Model(r, vix, kinds, s, w, ev, starts[k])
+            m = Model(r, imp, kinds, s, lo, w, ev, starts[k])
             starts[k] = m.u
             fut = np.stack([m.m[i:i + H] for i in o])
             end = m.simulate(o, fut, 3000)[:, :, -1]
@@ -307,7 +343,7 @@ def direction(days, r, vix, g, y2, y10, fed, cpi):
         while j < len(CPI) and CPI[j] <= d:
             Y, M = int(CPI[j][:4]), int(CPI[j][5:7]) - 1
             Y, M = (Y - 1, 12) if M == 0 else (Y, M)
-            k = lambda n: f"{Y + (M - n - 1) // 12}-{(M - n - 1) % 12 + 1:02d}-01"
+            k = lambda n: f"{Y + (M - n - 1) // 12}-{(M - n - 1) % 12 + 1:02d}"
             if all(k(n) in cpi for n in (0, 3, 12, 15)):
                 val = (cpi[k(0)] / cpi[k(12)] - cpi[k(3)] / cpi[k(15)]) * 100
             j += 1
@@ -317,8 +353,7 @@ def direction(days, r, vix, g, y2, y10, fed, cpi):
     y = np.array([c[i + H] - c[i] for i in range(N - H + 1)])
     pred, mean, real = [], [], []
     ok = np.isfinite(X).all(1)
-    beta = None
-    for s in list(range(FIRST, N - H + 1, 21)) + [N]:
+    for s in list(range(int(np.argmax(ok)) + 750, N - H + 1, 21)) + [N]:
         tr = np.arange(0, min(s, N) - H + 1)
         tr = tr[ok[tr]]
         A, t = X[tr], y[tr]
@@ -358,17 +393,19 @@ def sensitivity(days, r, y2, kinds):
 
 
 def run(raw, old):
-    px = raw["SP500"]
+    px = raw["SPX"]
     days = sorted(px)
     c = np.array([px[d] for d in days])
     r = np.diff(np.log(c))
     days = days[1:]
-    vix = fill(raw["VIXCLS"], days)
+    vix, near = fill(raw["VIX"], days), fill(raw["VIX9D"], days)
+    # Variance des options à 14 jours calendaires (10 séances), entre le VIX 9 jours et le VIX 30 jours
+    imp = (near ** 2 * 9 * 16 / 21 + vix ** 2 * 30 * 5 / 21) / 14 / 1e4 / 252
     last, nxt = days[-1], sessions(days[-1], H)
     kinds = np.array([[d in s for _, s in KINDS] for d in days + nxt], float)
-    N = len(r)
-    bt, idx, in80, prob, y = backtest(r, vix, kinds[:N])
-    m = Model(r, vix, kinds, N)
+    N, lo = len(r), next(i for i, d in enumerate(days) if d >= KNOWN)
+    bt, idx, in80, prob, y = backtest(r, imp, kinds, lo)
+    m = Model(r, imp, kinds, N, lo)
     fut = m.m[N:N + H][None, :]
     sim = m.simulate([N], fut, 60000)[0]
     pct = (np.exp(sim) - 1) * 100
@@ -380,8 +417,8 @@ def run(raw, old):
     years = {}
     for i, ok in zip(idx, in80):
         years.setdefault(days[i][:4], []).append(bool(ok))
-    macro = all(k in raw for k in MACRO)
-    dirn = {} if not macro else direction(days, r, vix, m.g, *(fill(raw[k], days) for k in ("DGS2", "DGS10", "DFEDTARU")), raw["CPIAUCNS"])
+    macro = "cpi" in raw
+    dirn = {} if not macro else direction(days, r, vix, m.g, *(fill(raw[k], days) for k in ("y2", "y10", "fed")), raw["cpi"])
     # Prévisions déjà publiées, comparées à ce qui s'est passé
     log = [x for x in old.get("log", []) if x["d"] != last]
     pos = {d: i for i, d in enumerate(days)}
@@ -396,14 +433,14 @@ def run(raw, old):
         "days": [{"d": d, "ev": [k for k, s in KINDS if d in s], "q": [round(float(x), 2) for x in np.quantile(pct[:, j], QS)]} for j, d in enumerate(nxt)],
         "up": round(float((end > 0).mean()), 3), "es": round(float(end[end <= p5].mean()), 2),
         "touch": {k: round(float((low <= -float(k)).mean()), 3) for k in ("3", "5", "10")},
-        "vol": {"now": lev(m.h[-1]), "garch": lev(m.g[-1]), "vix": lev(m.g[-1] * math.exp(m.gap[-1])), "usual": round(typical * float(np.std(m.z)), 1)},
+        "vol": {"now": lev(m.h[-1]), "garch": lev(m.g[-1]), "options": lev(m.g[-1] * math.exp(m.gap[-1])), "usual": round(typical * float(np.std(m.z)), 1)},
         "cal": {"boost": {k: round(float(b), 2) for (k, _), b in zip(KINDS, m.b)},
                 "wide": round(float(np.subtract(*np.quantile(end, [.9, .1])) / np.subtract(*np.quantile(flat, [.9, .1])) - 1), 3)},
-        "macro": macro, "sens": sensitivity(days, r, fill(raw["DGS2"], days), kinds) if macro else old.get("sens", {}),
+        "macro": macro, "sens": sensitivity(days, r, fill(raw["y2"], days), kinds) if macro else old.get("sens", {}),
         "dir": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in dirn.items()} or old.get("dir", {}),
         "test": {"n": bt["n"], "from": days[bt["from"]], **{k: round(bt[k], 3) for k in ("in50", "in80", "in95", "below", "above", "up")},
                  "gain": {k: round(v, 3) for k, v in bt["gain"].items()}, "years": {k: round(float(np.mean(v)), 2) for k, v in years.items() if len(v) > 100}},
-        "log": log[-90:],
+        "log": log[-90:], "cpi": raw.get("cpi", old.get("cpi", {})), "cpi_t": raw.get("cpi_t", old.get("cpi_t", "")),
         "par": {"a": round(m.p[1], 3), "g": round(m.p[2], 3), "b": round(m.p[3], 3)},
     }
 
@@ -417,15 +454,15 @@ def main():
     # Une clôture par jour : inutile de demander les cours plus d'une fois toutes les 3 heures
     if old.get("v") == VERSION and old.get("seen", "") > (NOW - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"):
         return
-    raw = load()
-    if old.get("v") == VERSION and old.get("ref") == max(raw["SP500"]) and (old.get("macro") or not all(k in raw for k in MACRO)):
+    raw = load(old)
+    if old.get("v") == VERSION and old.get("ref") == max(raw["SPX"]) and (old.get("macro") or "cpi" not in raw):
         new = old
     else:
         new = run(raw, old)
     new["seen"] = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(new, f, ensure_ascii=False, separators=(",", ":"))
-    print(json.dumps({k: v for k, v in new.items() if k not in ("log",)}, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in new.items() if k not in ("log", "cpi")}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
