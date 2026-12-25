@@ -86,15 +86,15 @@ def bls():
 
 
 def nyfed():
-    rows = json.loads(get("https://markets.newyorkfed.org/api/rates/unsecured/effr/last/300.json"))["refRates"]
+    rows = json.loads(get(f"https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate={ago(1830)}&endDate={ago(0)}"))["refRates"]
     rows.sort(key=lambda r: r["effectiveDate"])
     return {"fedlow": [(r["effectiveDate"], r["targetRateFrom"]) for r in rows if r.get("targetRateTo")],
             "fedhigh": [(r["effectiveDate"], r["targetRateTo"]) for r in rows if r.get("targetRateTo")]}
 
 
-def treasury():
+def treasury(back):
     res = {"us2y": [], "us10y": []}
-    for y in (NOW.year - 1, NOW.year):
+    for y in range(NOW.year - back, NOW.year + 1):
         url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
                f"{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&page&_format=csv")
         for r in csv.DictReader(io.StringIO(get(url).decode("utf-8-sig"))):
@@ -110,6 +110,17 @@ def ecb():
     rows = [(day.get("time"), float(c.get("rate"))) for day in root.iter() if day.get("time")
             for c in day if c.get("currency") == "USD"]
     return {"eurusd": sorted(rows)}
+
+
+def ago(n):
+    return (NOW - timedelta(days=n)).date().isoformat()
+
+
+def thin(rows):
+    """Cinq ans d'historique : tous les jours sur un an, puis une valeur par semaine et chaque changement de niveau de plus de 0,2."""
+    week = lambda d: date.fromisoformat(d).isocalendar()[:2]
+    rows = [r for r in rows if r[1] is not None and r[0] >= ago(1830)]
+    return [r for i, r in enumerate(rows) if r[0] >= ago(370) or i == 0 or week(r[0]) != week(rows[i + 1][0]) or abs(r[1] - rows[i - 1][1]) > 0.2]
 
 
 def month_back(d, n):
@@ -141,11 +152,17 @@ def transform(rows, kind):
 
 def indicators(old):
     raw = {}
-    for name, source in (("BLS", bls), ("Fed de New York", nyfed), ("Trésor", treasury), ("BCE", ecb)):
+    short = lambda k: k not in old or old[k]["pts"][0][0] > ago(1700)  # historique long à télécharger une seule fois
+    for name, source in (("BLS", bls), ("Fed de New York", nyfed), ("Trésor", lambda: treasury(5 if short("us10y") else 1)), ("BCE", ecb)):
         try:
             raw.update({k: v for k, v in source().items() if v})
         except Exception as e:
             errors.append(f"{name}: {e}")
+    if "eurusd" in raw and short("eurusd"):
+        try:
+            raw["eurusd"] = [r for r in fred("DEXUSEU") if r[0] < raw["eurusd"][0][0]] + raw["eurusd"]
+        except Exception as e:
+            errors.append(f"Historique euro: {e}")
     fails = 0
     for key, conf in INDICATORS.items():
         if key not in raw and fails < 2:  # si FRED ne répond pas, inutile d'insister
@@ -157,7 +174,10 @@ def indicators(old):
     res = {}
     for key, (_, _, kind, unit, dec, freq) in INDICATORS.items():
         pts = transform(raw[key], kind) if key in raw else []
-        pts = [p for p in pts if p[1] is not None][-260:] if freq == "d" else pts[-60:]
+        if freq == "d" and key != "claims" and pts:
+            pts = thin(sorted(({d: [d, v] for d, v in old.get(key, {}).get("pts", [])} | {p[0]: p for p in pts}).values()))
+        else:
+            pts = [p for p in pts if p[1] is not None][-260:] if freq == "d" else pts[-60:]
         if pts:
             res[key] = {"unit": unit, "dec": dec, "freq": freq, "pts": pts}
         elif key in old:
