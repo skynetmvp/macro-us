@@ -2,7 +2,7 @@
 // Onglet Prévision : fourchette du S&P 500 sur 10 séances. Les montants du PEA sont lus et convertis sur le téléphone.
 (() => {
 const NAME = { cpi: ["CPI", "Inflation CPI", "les jours de CPI"], jobs: ["Emploi", "Rapport sur l'emploi", "les jours du rapport sur l'emploi"], fomc: ["Fed", "Décision de la Fed", "les jours de décision de la Fed"] };
-let P = null, failed = false, pick = null;
+let P = null, failed = false, pick = null, mode = "mc", batch = 0;
 const at = (d, o) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", o), long = d => at(d, { day: "numeric", month: "long" }), short = d => at(d, { day: "numeric", month: "short" });
 const pc = (v, d = 1) => nf(v, d, true) + " %", of = v => nf(v * 100, 0) + " %", eu = v => nf(v, 0, true) + " €";
 const kv = (a, b, sub) => { const r = el("div", "kv"), l = el("span", "", a); if (sub) l.append(el("small", "", sub)); r.append(l, el("span", "", b)); return r; };
@@ -17,6 +17,8 @@ nav button{font-size:11.5px;letter-spacing:-.01em}
 .leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--soft);margin:8px 0 0}.leg i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px;background:var(--green)}
 .yr{display:grid;grid-template-columns:44px 1fr 46px;gap:10px;align-items:center;font-size:14px;padding:5px 0;font-variant-numeric:tabular-nums}.yr>span:last-child{text-align:right}
 .yr div{position:relative;height:10px;background:var(--rule);border-radius:5px}.yr i{display:block;height:100%;background:var(--green);border-radius:5px}.yr div::after{content:"";position:absolute;left:80%;top:-4px;bottom:-4px;border-left:2px solid var(--ink)}
+.pick.two i{width:calc((100% - 12px)/2)}.mc{display:block;width:calc(100% + 14px);height:320px;margin:14px -7px 0;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.leg i.t{height:3px;vertical-align:3px;background:var(--teal)}.leg i.d{background:var(--pink)}.leg i.m{background:var(--ink)}.leg i.b{background:repeating-linear-gradient(90deg,var(--ink) 0 4px,transparent 4px 7px)}[hidden].view{display:none}
 #prev .kv>span:first-child{min-width:0}#prev .small{font-size:14px;color:var(--soft)}` }));
 
 /* ---------- Graphique en éventail ---------- */
@@ -40,6 +42,42 @@ function fan(show) {
   return s;
 }
 
+/* ---------- Monte-Carlo : de vraies trajectoires simulées, tirées au hasard ---------- */
+function monte() {
+  const LOT = 100, lots = Math.floor(P.paths.length / LOT), box = el("div", "view"), cv = el("canvas", "mc"), g = cv.getContext("2d"), info = el("div", "pickd"), n = P.days.length;
+  const still = matchMedia("(prefers-reduced-motion: reduce)"), all = P.paths.flat(), lo0 = Math.min(...all), hi0 = Math.max(...all), st = [1, 2, 2.5, 5, 10, 20].find(a => (hi0 - lo0) / a <= 9) || 40, lo = lo0 - .3, hi = hi0 + .3;
+  const top = Math.max(...P.hist.p), T = 26, B = 24, LAB = 46, BAR = 40; let set = [], sel = null, day = n, t0 = 0, now = 1e9, raf = 0, W = 0, H = 0;
+  cv.setAttribute("role", "img"); cv.setAttribute("aria-label", `${LOT} trajectoires simulées du S&P 500 jusqu'au ${long(P.days.at(-1).d)}. Huit fois sur dix, l'arrivée est entre ${pc(P.days.at(-1).q[2])} et ${pc(P.days.at(-1).q[6])}.`);
+  const load = () => { set = P.paths.slice(batch * LOT, (batch + 1) * LOT).map(p => [0, ...p]); sel = null; day = n; };
+  const R = () => W - LAB - BAR, x = i => 5 + i * (R() - 9) / n, y = v => T + (hi - v) / (hi - lo) * (H - T - B), GO = 1300, LAG = 17, END = GO + LAG * LOT, done = i => Math.max(0, Math.min(1, (now - i * LAG) / GO));
+  function draw() {
+    const css = getComputedStyle(sec), C = k => css.getPropertyValue("--" + k).trim(), d = devicePixelRatio || 1; if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); g.lineJoin = g.lineCap = "round"; g.font = "12px -apple-system,system-ui,sans-serif"; const r = R();
+    const line = (a, b, c, e, col, w = 1) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(a, b); g.lineTo(c, e); g.stroke(); };
+    g.textAlign = "left"; for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) { const z = Math.abs(v) < st / 9; line(0, y(v), W - LAB, y(v), C(z ? "soft" : "rule")); g.fillStyle = C("soft"); g.fillText((v > 0 && !z ? "+" : "") + (z ? 0 : v).toLocaleString("fr-FR") + " %", W - LAB + 6, y(v) + 4); }
+    P.days.forEach((p, i) => { if (!p.ev.length) return; g.setLineDash([4, 4]); line(x(i + 1), T - 4, x(i + 1), H - B, C("seal"), 1.5); g.setLineDash([]); g.fillStyle = C("seal"); g.textAlign = i > n - 3 ? "right" : "center"; g.fillText(p.ev.map(k => NAME[k][0]).join(" + "), Math.min(x(i + 1) + (i > n - 3 ? 8 : 0), r), T - 11); });
+    g.fillStyle = C("soft"); [0, Math.round(n / 2), n].forEach((i, k) => { g.textAlign = ["left", "center", "right"][k]; g.fillText(short(i ? P.days[i - 1].d : P.ref), k === 2 ? r : x(i), H - 5); });
+    const path = (p, f) => { const e = f * n, k = Math.floor(e); g.beginPath(); g.moveTo(x(0), y(0)); for (let i = 1; i <= k; i++) g.lineTo(x(i), y(p[i])); if (k < n) g.lineTo(x(e), y(p[k] + (p[k + 1] - p[k]) * (e - k))); g.stroke(); };
+    let up = 0, end = 0; const teal = C("teal"), pink = C("pink");
+    set.forEach((p, i) => { const f = done(i); if (!f) return; if (f === 1) { end++; if (p[n] > 0) up++; } g.strokeStyle = p[n] > 0 ? teal : pink; g.globalAlpha = sel != null ? .13 : f < 1 ? .95 : .42; g.lineWidth = f < 1 ? 1.6 : 1.1; path(p, f); });
+    const all = Math.min(1, now / END); g.globalAlpha = .85; P.hist.p.forEach((v, i) => { const a = P.hist.lo + i * P.hist.step; if (!v || a >= hi || a + P.hist.step <= lo) return; const y1 = y(Math.min(hi, a + P.hist.step)), y2 = y(Math.max(lo, a)); g.fillStyle = a >= 0 ? teal : pink; g.fillRect(r + 3, y1 + .5, Math.max(v > .0004 ? 1 : 0, v / top * (BAR - 7) * all), Math.max(1, y2 - y1 - 1)); });
+    g.globalAlpha = sel != null ? .35 : all; const q = k => [0, ...P.days.map(p => p.q[k])]; g.strokeStyle = C("ink"); g.lineWidth = 1.5; g.setLineDash([5, 4]); path(q(2), all); path(q(6), all); g.setLineDash([]); g.lineWidth = 2.6; path(q(4), all); g.globalAlpha = 1;
+    if (sel != null) { const p = set[sel], c = p[n] > 0 ? teal : pink; g.strokeStyle = c; g.lineWidth = 3; path(p, 1); line(x(day), T, x(day), H - B, C("soft")); g.fillStyle = c; g.strokeStyle = C("paper"); g.lineWidth = 2; g.beginPath(); g.arc(x(day), y(p[day]), 5.5, 0, 7); g.fill(); g.stroke();
+      info.replaceChildren(el("b", "", at(day ? P.days[day - 1].d : P.ref, { weekday: "short", day: "numeric", month: "short" })), el("span", "", `${pc(p[day])}, à l'arrivée ${pc(p[n])}`)); }
+    else info.replaceChildren(el("b", "", end + (end > 1 ? " scénarios" : " scénario")), el("span", "", `${up} en hausse, ${end - up} en baisse`));
+  }
+  const frame = t => { t0 ||= t; now = t - t0; if (!cv.isConnected) return; draw(); raf = now < END ? requestAnimationFrame(frame) : 0; if (!raf) now = 1e9; };
+  const play = () => { cancelAnimationFrame(raf); t0 = 0; if (still.matches) { now = 1e9; draw(); } else { now = 0; raf = requestAnimationFrame(frame); } };
+  let first = true; new ResizeObserver(() => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || (w === W && h === H)) return; W = w; H = h; if (first) { first = false; play(); } else if (!raf) draw(); }).observe(cv);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (cv.isConnected && W && !raf) draw(); });
+  const where = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; }, near = X => Math.max(0, Math.min(n, Math.round((X - 5) / (R() - 9) * n)));
+  let held = false; cv.addEventListener("pointerdown", e => { if (raf) { cancelAnimationFrame(raf); raf = 0; now = 1e9; } const [X, Y] = where(e), f = Math.max(.3, Math.min(n, (X - 5) / (R() - 9) * n)), k = Math.min(n - 1, Math.floor(f)); let best = 1e9; set.forEach((p, i) => { const v = Math.abs(y(p[k] + (p[k + 1] - p[k]) * (f - k)) - Y); if (v < best) { best = v; sel = i; } }); if (best > 40) sel = null; day = near(X); held = true; draw(); });
+  cv.addEventListener("pointermove", e => { if (!held || sel == null) return; day = near(where(e)[0]); draw(); }); for (const k of ["pointerup", "pointercancel", "pointerleave"]) cv.addEventListener(k, () => { held = false; });
+  const leg = el("div", "leg"); for (const [c, t] of [["t", "hausse"], ["t d", "baisse"], ["t m", "milieu"], ["t b", "8 sur 10"]]) { const s = el("span"); s.append(el("i", c), t); leg.append(s); }
+  const again = el("button", "act alt", "Tirer 100 autres scénarios"); again.onclick = () => { batch = (batch + 1) % lots; load(); play(); };
+  load(); box.append(cv, info, leg, el("p", "small", `Chaque trait est un scénario tiré au hasard parmi 60 000. Touche-en un et glisse pour le suivre. À droite : où finissent les 60 000.`), again); return box;
+}
+
 /* ---------- Ton ETF, lu sur le téléphone ---------- */
 function etf() {
   let S; try { S = JSON.parse(store.get("dca") || "{}"); } catch { return null; }
@@ -56,7 +94,7 @@ function method() {
     ["1. L'agitation récente", "Un modèle GJR-GARCH mesure la nervosité du marché séance après séance. Une baisse l'augmente plus qu'une hausse, comme dans la réalité."],
     ["2. L'avis des options", "Les VIX à 9 jours et à 30 jours donnent l'agitation que le marché paie pour les prochaines semaines. Le modèle fait la moyenne des deux avis."],
     ["3. Le calendrier", "Les jours de CPI, d'emploi et de Fed comptent plus que les autres, selon ce qu'on a mesuré depuis 2017."],
-    ["4. 60 000 scénarios", "L'ordinateur rejoue de vrais chocs passés, krachs compris, à l'échelle de l'agitation actuelle. L'éventail résume tous ces trajets."],
+    ["4. Monte-Carlo, 60 000 scénarios", "L'ordinateur rejoue de vrais chocs passés, krachs compris, à l'échelle de l'agitation actuelle. Les trajectoires affichées en sont un échantillon, l'éventail les résume toutes."],
     ["Le contrôle", `Le modèle a été rejoué sur ${nf(t.n, 0)} dates depuis ${at(t.from, { month: "long", year: "numeric" })}, avec seulement ce qu'on savait à chaque date. Il est ${nf(g.complet * 100, 0)} % plus précis qu'une fourchette tirée du simple historique. Le mélange fait mieux que chaque avis pris seul (${nf(g.garch_seul * 100, 0)} % et ${nf(g.options_seules * 100, 0)} %). Les prévisions se chevauchent : il y a environ ${nf(t.n / 10, 0)} périodes vraiment distinctes.`],
     ["Ses limites", "Il ne voit pas venir une guerre, une faillite ou un krach soudain. Il donne une fourchette, pas une direction. Les modèles de BlackRock et des hedge funds sont secrets : celui-ci utilise des méthodes publiées de la même famille."],
   ]) b.append(el("h2", "", h), el("p", "", p));
@@ -71,8 +109,13 @@ function draw() {
   const lead = el("div", "lead"); lead.append(el("div", "num", `${pc(q[2])} à ${pc(q[6])}`), el("p", "", `Où le S&P 500 devrait finir le ${long(end.d)}, dans 8 cas sur 10. Départ : clôture du ${long(P.ref)}.`)); out.push(lead);
   const age = (Date.now() - new Date(P.ref + "T21:00:00Z")) / 864e5; if (age > 5) out.push(el("p", "small", "Cette prévision est ancienne : les nouveaux cours n'ont pas encore été reçus."));
 
-  const info = el("div", "pickd"), box = el("div"); box.append(fan(p => { info.replaceChildren(el("b", "", at(p.d, { weekday: "short", day: "numeric", month: "short" })), el("span", "", `${pc(p.q[2])} à ${pc(p.q[6])}, milieu ${pc(p.q[4])}`)); }), info);
-  const leg = el("div", "leg"); for (const [o, n] of [[.6, "5 cas sur 10"], [.36, "8 sur 10"], [.14, "19 sur 20"]]) { const s = el("span"), i = el("i"); i.style.opacity = o; s.append(i, n); leg.append(s); } box.append(leg, el("p", "small", "Touche le graphe pour lire chaque jour.")); out.push(box);
+  const info = el("div", "pickd"), box = el("div"), rng = el("div", "view"); rng.append(fan(p => { info.replaceChildren(el("b", "", at(p.d, { weekday: "short", day: "numeric", month: "short" })), el("span", "", `${pc(p.q[2])} à ${pc(p.q[6])}, milieu ${pc(p.q[4])}`)); }), info);
+  const leg = el("div", "leg"); for (const [o, n] of [[.6, "5 cas sur 10"], [.36, "8 sur 10"], [.14, "19 sur 20"]]) { const s = el("span"), i = el("i"); i.style.opacity = o; s.append(i, n); leg.append(s); } rng.append(leg, el("p", "small", "Touche le graphe pour lire chaque jour."));
+  if (P.paths?.length >= 100 && P.hist) {
+    const mc = monte(), sw = el("div", "pick two"), th = el("i"), set = m => { mode = m; mc.hidden = m !== "mc"; rng.hidden = m === "mc"; th.style.transform = m === "mc" ? "" : "translateX(calc(100% + 4px))"; sw.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", (i ? "fan" : "mc") === m)); };
+    sw.append(th); for (const [m, t] of [["mc", "Trajectoires"], ["fan", "Fourchette"]]) { const b = el("button", "", t); b.onclick = () => set(m); sw.append(b); } set(mode); box.append(sw, mc);
+  }
+  box.append(rng); out.push(box);
 
   out.push(el("h2", "", `D'ici le ${long(end.d)}`),
     kv("Finir plus haut", of(P.up), `Fréquence habituelle : ${of(t.up)}`),
@@ -83,7 +126,7 @@ function draw() {
   if (e) out.push(kv("Variation probable", `${eu(e.v * q[2] / 100)} à ${eu(e.v * q[6] / 100)}`, `8 cas sur 10, pour ${nf(e.v, 0)} € au cours du ${short(e.d)}`), el("p", "small", e.hedge ? "Ordre de grandeur : ton ETF suit le S&P 500 en étant couvert contre le dollar." : "Ordre de grandeur, sans compter les mouvements de l'euro face au dollar."));
   else out.push(el("p", "small", "Importe ton fichier dans l'onglet Portefeuille pour voir la fourchette en euros."));
   const lab = el("label", "f", "Voir la fourchette en points"), inp = el("input"), res = el("p"); inp.inputMode = "decimal"; inp.autocomplete = "off"; inp.placeholder = `Niveau du S&P 500 le ${short(P.ref)}`;
-  const calc = () => { const s = inp.value.replace(/[\s ]/g, ""), n = Number(/,\d{3}(\D|$)/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".")); store.set("spx", JSON.stringify({ d: P.ref, v: inp.value })); res.textContent = n > 500 && n < 1e5 ? `Entre ${nf(n * (1 + q[2] / 100), 0)} et ${nf(n * (1 + q[6] / 100), 0)} points, milieu ${nf(n * (1 + q[4] / 100), 0)}.` : ""; };
+  const calc = () => { const s = inp.value.replace(/\s/g, ""), n = Number(/,\d{3}(\D|$)/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".")); store.set("spx", JSON.stringify({ d: P.ref, v: inp.value })); res.textContent = n > 500 && n < 1e5 ? `Entre ${nf(n * (1 + q[2] / 100), 0)} et ${nf(n * (1 + q[6] / 100), 0)} points, milieu ${nf(n * (1 + q[4] / 100), 0)}.` : ""; };
   try { const s = JSON.parse(store.get("spx") || "{}"); if (s.d === P.ref) inp.value = s.v; } catch {} inp.oninput = calc; if (inp.value) calc(); lab.append(inp); out.push(lab, res);
 
   const r = v.now / v.usual, mood = r < .85 ? "Plus calme que d'habitude" : r > 1.15 ? "Plus nerveux que d'habitude" : "Proche de la normale";
