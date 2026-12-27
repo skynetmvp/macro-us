@@ -34,7 +34,7 @@ document.head.append(Object.assign(document.createElement("style"), { textConten
 .kv>span:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:500}.kv small{display:block;color:var(--soft);font-size:13px;font-weight:400}
 .kv.tot{border-top:2px solid var(--ink)}.kv.tot>span{font-weight:700}.kv.tot small{font-weight:400}
 .meter{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin:4px 0 6px}.meter i{display:block;height:100%;background:var(--green)}
-.key{display:flex;gap:18px;font-size:14px;color:var(--soft);margin:8px 0}.key i{display:inline-block;width:18px;height:0;border-top:3px solid var(--green);margin-right:6px;vertical-align:middle}.key i.b{border-top:2px dashed var(--soft)}
+.key b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}.key span{white-space:nowrap}svg text.at{fill:var(--ink);font-weight:600}.key{display:flex;flex-wrap:wrap;gap:2px 18px;font-size:14px;color:var(--soft);margin:8px 0}.key i{display:inline-block;width:18px;height:0;border-top:3px solid var(--green);margin-right:6px;vertical-align:middle}.key i.b{border-top:2px dashed var(--soft)}
 label.f{display:block;margin:14px 0;font-size:15px;font-weight:500}label.f small{display:block;color:var(--soft);font-weight:400;font-size:13px}
 label.f input:not([type=checkbox]){display:block;width:100%;min-height:46px;margin-top:5px;padding:0 12px;font:16px -apple-system,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:4px;-webkit-appearance:none;appearance:none}
 label.f input[type=checkbox]{width:22px;height:22px;vertical-align:middle;margin-right:8px;accent-color:var(--green)}
@@ -106,7 +106,13 @@ function lines(pts, xl, name) { // pts : [x, valeur, versé]
   const p = i => pts.map((q, n) => (n ? "L" : "M") + x(q[0]).toFixed(1) + " " + y(q[i]).toFixed(1)).join("");
   s.append(sv("path", { d: p(2), fill: "none", stroke: "var(--soft)", "stroke-width": 2, "stroke-dasharray": "5 4" }), sv("path", { d: p(1), fill: "none", stroke: "var(--green)", "stroke-width": 2.5, "stroke-linejoin": "round" }));
   tx(2, H - 4, xl(x0)); tx(W - R, H - 4, xl(x1), "end");
-  const k = el("div", "key"); for (const [c, t] of [["", "Valeur"], ["b", "Versé"]]) { const q = el("span"); q.append(el("i", c), t); k.append(q); }
+  const k = el("div", "key"), out = []; for (const [c, t] of [["", "Valeur"], ["b", "Versé"]]) { const q = el("span"), b = el("b"); q.append(el("i", c), t + " ", b); out.push(b); k.append(q); }
+  const when = sv("text", { y: H - 4, "text-anchor": "middle", class: "at" });
+  const cur = sv("line", { y1: T, y2: H - B, stroke: "var(--soft)", opacity: 0 }), dots = [1, 2].map(i => sv("circle", { r: 4.5, fill: i > 1 ? "var(--soft)" : "var(--green)", stroke: "var(--paper)", "stroke-width": 2, opacity: 0 })), L = [1, 2].map(i => pts.map(q => [x(q[0]), y(q[i])])), all2 = [cur, ...dots]; s.append(...all2, when);
+  const go = glisse(X => { cur.setAttribute("x1", X); cur.setAttribute("x2", X); dots.forEach((d, i) => { d.setAttribute("cx", X); d.setAttribute("cy", sur(L[i], X)); }); }); let seen = false;
+  const mv = e => { const r = s.getBoundingClientRect(), X = (e.clientX - r.left) * W / r.width, q = pts.reduce((a, b) => Math.abs(x(b[0]) - X) < Math.abs(x(a[0]) - X) ? b : a); all2.forEach(e => e.setAttribute("opacity", 1)); go(x(q[0]), !seen); seen = true; out.forEach((b, i) => b.textContent = nf(q[i + 1], 0) + " €"); when.textContent = xl(q[0]); when.setAttribute("x", Math.max(105, Math.min(W - R - 105, x(q[0])))); };
+  const end = () => { seen = false; all2.forEach(e => e.setAttribute("opacity", 0)); out.forEach(b => b.textContent = ""); when.textContent = ""; };
+  doigt(s, 2500); s.addEventListener("pointerdown", mv); s.addEventListener("pointermove", mv); s.addEventListener("pointerleave", end);
   const w = el("div"); w.append(k, s); return w;
 }
 function form(title, fields, ok, del) {
