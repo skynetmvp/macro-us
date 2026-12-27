@@ -29,7 +29,7 @@ document.head.append(Object.assign(document.createElement("style"), { textConten
 .act{display:block;width:100%;min-height:50px;border-radius:4px;background:var(--band);color:var(--onband);text-align:center;font-weight:600;margin:12px 0}
 .act.alt{background:none;color:var(--green);border:1px solid var(--rule)}
 .next .act{background:var(--onband);color:var(--band);margin:12px 0 2px}
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .kv{display:flex;justify-content:space-between;gap:14px;align-items:baseline;padding:11px 0;border-top:1px solid var(--rule);width:100%}
 .kv>span:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:500}.kv small{display:block;color:var(--soft);font-size:13px;font-weight:400}
 .kv.tot{border-top:2px solid var(--ink)}.kv.tot>span{font-weight:700}.kv.tot small{font-weight:400}
@@ -112,7 +112,10 @@ function lines(pts, xl, name) { // pts : [x, valeur, versé]
   const go = glisse(X => { cur.setAttribute("x1", X); cur.setAttribute("x2", X); dots.forEach((d, i) => { d.setAttribute("cx", X); d.setAttribute("cy", sur(L[i], X)); }); }); let seen = false;
   const mv = e => { const r = s.getBoundingClientRect(), X = (e.clientX - r.left) * W / r.width, q = pts.reduce((a, b) => Math.abs(x(b[0]) - X) < Math.abs(x(a[0]) - X) ? b : a); all2.forEach(e => e.setAttribute("opacity", 1)); go(x(q[0]), !seen); seen = true; out.forEach((b, i) => b.textContent = nf(q[i + 1], 0) + " €"); when.textContent = xl(q[0]); when.setAttribute("x", Math.max(105, Math.min(W - R - 105, x(q[0])))); };
   const end = () => { seen = false; all2.forEach(e => e.setAttribute("opacity", 0)); out.forEach(b => b.textContent = ""); when.textContent = ""; };
-  doigt(s, 2500); s.addEventListener("pointerdown", mv); s.addEventListener("pointermove", mv); s.addEventListener("pointerleave", end);
+  const plus = v => nf(v, 0, true) + " €", two = ecart({ el: () => s, W: () => W, band: [T, H - B], colors: ["var(--green)", "var(--soft)"],
+    at: X => { const q = pts.reduce((a, b) => Math.abs(x(b[0]) - X) < Math.abs(x(a[0]) - X) ? b : a); return { x: x(q[0]), d: xl(q[0]), y: [y(q[1]), y(q[2])], v: q[1], p: q[2] }; },
+    say: (a, b) => { const put = b.p - a.p, g = b.v - a.v - put, on = a.v + put; return [["Gains", (on > 0 ? nf(g / on * 100, 1, true) + " % (" + plus(g) + ")" : plus(g)), "transparent"], ["Valeur", plus(b.v - a.v), "var(--green)"], ["Versé", plus(put), "var(--soft)"]]; } }); // gains rapportés à l'argent investi : un versement n'est pas une performance
+  doigt(s, 2500, two); s.addEventListener("pointerdown", mv); s.addEventListener("pointermove", mv); s.addEventListener("pointerleave", end);
   const w = el("div"); w.append(k, s); return w;
 }
 function form(title, fields, ok, del) {
@@ -203,7 +206,7 @@ function vAll(box) {
 }
 function vPea(box) {
   const P = pea(), E = P.b.find(x => x.a === main1()), open = P.b.filter(x => x.q), lat = sum(P.b, x => x.lat), real = sum(P.b, x => x.real), div = sum(P.b, x => x.div), tax = sum(P.b, x => x.tax);
-  const add4 = el("div", "duo"); for (const k of ["buy", "sell", "dep", "div"]) add4.append(btn(NAMES[k], () => editTx(k), true));
+  const add4 = el("div", "pair"); for (const k of ["buy", "sell", "dep", "div"]) add4.append(btn(NAMES[k], () => editTx(k), true));
   if (!S.tx.length) { box.append(el("p", "empty", "Note tes versements et tes achats, ou importe ton fichier."), add4); return; }
   box.append(hero(sg(P.res), "Résultat réel, " + pct(P.res / P.dep)), kv("Valeur du PEA", eur(P.val, 2), "titres et espèces"), kv("Versé depuis l'ouverture", eur(P.dep, 2)));
   const f0 = S.tx.filter(t => t.t === "dep"), end = open.map(x => x.px.d).sort().at(-1) || today(); if (f0.length && days(f0[0].d, end) > 365) box.append(kv("Rendement annualisé", pct(irr(f0.filter(t => t.d <= end), end, P.val)), "tient compte de la date de chaque versement"));
