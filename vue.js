@@ -82,7 +82,9 @@ chart = (k, target, onpick) => {
   const put = (i, on, now) => { cur.setAttribute("opacity", on ? 1 : 0); go(x(i), now); };
   const end = () => { if (!s.isConnected) return; put(pts.length - 1, 0); onpick(null); };
   const mv = e => { const q = s.getBoundingClientRect(), X = (e.clientX - q.left) * W / q.width; let b = -1; pts.forEach((p, i) => { if (p[1] != null && (b < 0 || Math.abs(x(i) - X) < Math.abs(x(b) - X))) b = i; }); put(b, 1); onpick(pts[b]); };
-  s.append(cur, dot); put(pts.length - 1, 0, true); doigt(s, 2500);
+  s.append(cur, dot); put(pts.length - 1, 0, true);
+  const near = X => pts.reduce((b, p, i) => p[1] != null && (b < 0 || Math.abs(x(i) - X) < Math.abs(x(b) - X)) ? i : b, -1);
+  doigt(s, 2500, ecart({ el: () => s, W: () => W, band: [T, H - B], colors: ["var(--green)"], at: X => { const i = near(X), p = pts[i]; return { x: x(i), d: quand(k, p[0]), y: [y(p[1])], v: p[1] }; }, say: (a, b) => [["Écart", delta(k, a.v, b.v), "var(--green)"]] }));
   s.addEventListener("pointerdown", mv); s.addEventListener("pointermove", mv); s.addEventListener("pointerleave", end); s.addEventListener("pointercancel", end);
   return s;
 };
