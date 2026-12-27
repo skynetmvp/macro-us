@@ -32,7 +32,7 @@ button.card{display:block;width:100%}button.card:active,.card .open:active{opaci
 .plot{border-radius:14px;padding:8px 0 4px 8px;background:var(--well);box-shadow:inset 3px 3px 7px var(--lo),inset -3px -3px 7px var(--hi);touch-action:pan-y}
 .pick{display:flex;gap:4px;margin-top:12px;padding:4px;border-radius:15px;background:var(--well);position:relative;box-shadow:inset 2px 2px 5px var(--lo),inset -2px -2px 5px var(--hi)}
 .pick button{flex:1;min-height:40px;text-align:center;font-size:14px;color:var(--soft);z-index:1}.pick [aria-pressed=true]{color:var(--ink);font-weight:600}
-.pick i{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 16px)/3);border-radius:12px;background:var(--paper);box-shadow:2px 2px 6px var(--lo);transition:transform .4s cubic-bezier(.3,1.2,.4,1)}
+.pick i{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 16px)/3);border-radius:12px;background:var(--paper);box-shadow:2px 2px 6px var(--lo);transition:transform .4s cubic-bezier(.3,1.2,.4,1),opacity .25s}
 .grow{transform-box:fill-box;transition:transform .75s cubic-bezier(.2,.9,.25,1.08)}
 .heat{display:grid;grid-template-columns:34px repeat(12,1fr);gap:4px;align-items:center;font-size:12px;color:var(--soft);touch-action:pan-y}.heat span{text-align:center}.heat span.y{text-align:left}
 .heat i{display:block;aspect-ratio:1;border-radius:6px;background:var(--well);transition:opacity .4s,transform .5s cubic-bezier(.2,1.3,.4,1)}.heat i.no{background:none;border:1.5px dashed var(--soft)}.heat i.on{outline:2px solid var(--ink);outline-offset:1px}
@@ -78,25 +78,40 @@ function mini(k) {
   const t0 = ms(pts[0][0]), t1 = ms(pts.at(-1)[0]), x = d => 2 + (ms(d) - t0) / (t1 - t0 || 1) * (W - 8), y = a => hi === lo ? H / 2 : 5 + (hi - a) / (hi - lo) * (H - 14), s = sv("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" }); s.style.marginTop = "10px";
   const [g, play] = veil(s, W, H); trace(g, k, pts, x, y, H, 2.2, true); g.append(sv("circle", { cx: x(pts.at(-1)[0]), cy: y(v.at(-1)), r: 3.6, fill: col(k), stroke: "var(--paper)", "stroke-width": 1.5 })); return [s, () => play(1100)];
 }
-function plot(ks, names, H) { // plusieurs séries, une seule échelle, lecture au doigt
-  const box = el("div"), keys = el("div", "keys"), when = el("span", "when"), well = el("div", "plot"), vals = {}; let play;
-  ks.forEach((k, i) => { const s = el("span"), d = el("i"), b = el("b"); d.style.background = col(k); s.append(d, names[i] + " ", b); keys.append(s); vals[k] = b; }); keys.append(when); box.append(keys, well);
-  const go = () => {
-    const end = ks.map(k => last(k)[0]).sort().at(-1), from = back(end, range * 12), S = ks.map(k => D.ind[k].pts.filter(p => p[0] >= from)), v = S.flat().map(p => p[1]).filter(a => a != null);
-    const W = Math.min(innerWidth, 640) - 36 - 32 - 8, R = 46, T = 8, B = 24, raw = (Math.max(...v) - Math.min(...v) || 1) / 3, st = [.25, .5, 1, 2, 2.5, 5, 10].find(a => a >= raw * .999) || 20, lo = Math.floor(Math.min(...v) / st) * st, hi = Math.ceil(Math.max(...v) / st) * st;
-    const t0 = ms(S.map(p => p[0][0]).sort()[0]), t1 = ms(end), x = d => 3 + (ms(d) - t0) / (t1 - t0) * (W - R - 9), y = a => T + (hi - a) / (hi - lo || 1) * (H - T - B), s = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": ks.map((k, i) => `${names[i]} ${main(k)}`).join(", ") });
+function plot(ks, names, H) { // plusieurs séries, une seule échelle, lecture au doigt, et une frise dessous pour remonter le temps
+  const box = el("div"), keys = el("div", "keys"), when = el("span", "when"), well = el("div", "plot"), vals = {}, P = ks.map(k => D.ind[k].pts.map(p => [ms(p[0]), p[1], p[0]])), YEAR = 31557600e3; let play = () => {};
+  ks.forEach((k, i) => { const s = el("span"), d = el("i"), b = el("b"); d.style.background = col(k); s.append(d, names[i] + " ", b); keys.append(s); vals[k] = b; }); keys.append(when);
+  const W = Math.min(innerWidth, 640) - 36 - 32 - 8, R = 46, T = 8, B = 24, E = W - R - 6, end = ks.map(k => last(k)[0]).sort().at(-1), A = Math.min(...P.map(p => p[0][0])), Z = ms(end), of = n => [Math.max(A, ms(back(end, n * 12))), Z];
+  let [a, b] = of(range), goal = [a, b], lo, hi, st, V = [], put = () => {}, raf = 0, t0 = 0;
+  const fit = () => { // échelle qui contient la période visible, bords compris
+    const v = P.flatMap(p => { const q = p.filter(x => x[1] != null), i = Math.max(0, q.findLastIndex(x => x[0] <= a)), j = q.findIndex(x => x[0] >= b); return q.slice(i, j < 0 ? undefined : j + 1).map(x => x[1]); });
+    const raw = (Math.max(...v) - Math.min(...v) || 1) / 3, s = [.25, .5, 1, 2, 2.5, 5, 10].find(x => x >= raw * .999) || 20; return [Math.floor(Math.min(...v) / s) * s, Math.ceil(Math.max(...v) / s) * s, s]; };
+  const draw = () => {
+    const x = t => 3 + (t - a) / (b - a) * (E - 3), y = v => T + (hi - v) / (hi - lo || 1) * (H - T - B), s = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": ks.map((k, i) => `${names[i]} ${main(k)}`).join(", ") });
     const tx = (X, Y, t, a) => { const e = sv("text", { x: X, y: Y, "text-anchor": a }); e.textContent = t; s.append(e); };
-    for (let a = lo; a <= hi + st / 9; a += st) { s.append(sv("line", { x1: 0, x2: W - R, y1: y(a), y2: y(a), stroke: "var(--rule)" })); tx(W - R + 6, y(a) + 4, a.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " %", "start"); }
-    const c = new Date(t0); c.setUTCDate(1); let px = -99; for (c.setUTCMonth(c.getUTCMonth() + 1); +c <= t1; c.setUTCMonth(c.getUTCMonth() + 1)) { const m = c.getUTCMonth(), X = 3 + (+c - t0) / (t1 - t0) * (W - R - 9); if ((range > 1 ? m : m % 3) || X < 16 || X > W - R - 8 || X - px < 42) continue; px = X; tx(X, H - 6, range > 1 || !m ? c.getUTCFullYear() : c.toLocaleDateString("fr-FR", { month: "short" }), "middle"); }
-    const [g, p] = veil(s, W, H); play = p; ks.forEach((k, i) => trace(g, k, S[i], x, y, ks.length < 3 ? H - B : null, 2.4));
+    for (let v = Math.ceil(lo / st - .02) * st; v <= hi + st / 50; v += st) { s.append(sv("line", { x1: 0, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--rule)" })); tx(W - R + 6, y(v) + 4, (Math.abs(v) < st / 9 ? 0 : v).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " %", "start"); }
+    const c = new Date(a), long = b - a > 1.4 * YEAR; c.setUTCDate(1); let px = -99; for (c.setUTCMonth(c.getUTCMonth() + 1); +c <= b; c.setUTCMonth(c.getUTCMonth() + 1)) { const m = c.getUTCMonth(), X = x(+c); if ((long ? m : m % 3) || X < 16 || X > W - R - 8 || X - px < 42) continue; px = X; tx(X, H - 6, long || !m ? c.getUTCFullYear() : c.toLocaleDateString("fr-FR", { month: "short" }), "middle"); }
+    const [g, p] = veil(s, W - R - 7, H); play = p; V = [];
+    ks.forEach((k, i) => { // un point connu de chaque côté, pour que la courbe traverse les bords
+      const q = P[i], u = Math.max(0, q.findLastIndex(v => v[0] <= a && v[1] != null)), w = q.findIndex(v => v[0] >= b && v[1] != null), all = q.slice(u, w < 0 ? undefined : w + 1); trace(g, k, all, x, y, ks.length < 3 ? H - B : null, 2.4);
+      const ok = all.filter(v => v[1] != null), inn = ok.filter(v => v[0] >= a - 1 && v[0] <= b + 1); V.push({ line: ok.map(v => [x(v[0]), y(v[1])]), pts: inn.length ? inn : ok.slice(-1) }); });
     const cur = sv("line", { y1: T, y2: H - B, stroke: "var(--soft)", opacity: 0 }), dots = ks.map(k => sv("circle", { r: 4.5, fill: col(k), stroke: "var(--paper)", "stroke-width": 2 })); g.append(cur, ...dots);
-    const put = t => { // t : date touchée, ou null pour la dernière valeur connue
-      let day = end; ks.forEach((k, i) => { const l = S[i].filter(p => p[1] != null), p = t == null ? l.at(-1) : l.reduce((a, b) => Math.abs(ms(b[0]) - t) < Math.abs(ms(a[0]) - t) ? b : a); if (!i) day = p[0]; dots[i].setAttribute("cx", x(p[0])); dots[i].setAttribute("cy", y(p[1])); vals[k].textContent = t == null ? main(k).replace(/^.* à /, "") : fmt(k, p[1]); });
-      const X = x(day); cur.setAttribute("x1", X); cur.setAttribute("x2", X); cur.setAttribute("opacity", t == null ? 0 : 1); when.textContent = period(ks[0], day, false); };
-    const mv = e => { const r = s.getBoundingClientRect(); put(t0 + ((e.clientX - r.left) * W / r.width - 3) / (W - R - 9) * (t1 - t0)); };
-    s.style.touchAction = "pan-y"; s.addEventListener("pointerdown", mv); s.addEventListener("pointermove", mv); for (const n of ["pointerleave", "pointercancel"]) s.addEventListener(n, () => put(null)); put(null); well.replaceChildren(s);
+    const go = glisse(X => { cur.setAttribute("x1", X); cur.setAttribute("x2", X); dots.forEach((d, i) => { const l = V[i].line; d.setAttribute("cx", Math.max(l[0][0], Math.min(l.at(-1)[0], X))); d.setAttribute("cy", sur(l, X, ks[i] === "fedhigh")); }); });
+    put = (t, now) => { // t : date touchée, ou null pour la dernière valeur visible
+      let day = V[0].pts.at(-1)[2]; ks.forEach((k, i) => { const l = V[i].pts, p = t == null ? l.at(-1) : l.reduce((u, v) => Math.abs(v[0] - t) < Math.abs(u[0] - t) ? v : u); if (!i) day = p[2]; vals[k].textContent = p[2] === last(k)[0] ? main(k).replace(/^.* à /, "") : fmt(k, p[1]); });
+      cur.setAttribute("opacity", t == null ? 0 : 1); go(t == null ? E : x(ms(day)), now); when.textContent = period(ks[0], day, false); };
+    put(null, true); well.replaceChildren(s);
   };
-  go(); return { box, go: () => { go(); play(900); }, play: () => play(1500) };
+  const tick = t => { // la période et l'échelle rejoignent leur but en douceur
+    const k = calm.matches ? 1 : 1 - Math.exp(-Math.min(50, t - (t0 || t - 16)) / 75), near = (u, v, e) => Math.abs(u - v) < e ? v : u + (v - u) * k; t0 = t; a = near(a, goal[0], 4e7); b = near(b, goal[1], 4e7);
+    const [l, h, s] = fit(); st = s; lo = near(lo, l, s / 200); hi = near(hi, h, s / 200); draw(); bar.show(a, b); raf = a === goal[0] && b === goal[1] && lo === l && hi === h || !box.isConnected ? 0 : requestAnimationFrame(tick); };
+  const aim = (u, v, direct) => { goal = [u, v]; if (direct) { a = u; b = v; } api.span?.([1, 3, 5].find(n => Math.abs(v - u - (of(n)[1] - of(n)[0])) < 6e8)); if (!raf) { t0 = 0; raf = requestAnimationFrame(tick); } };
+  const far = P[0].filter(p => p[1] != null), top = Math.max(...far.map(p => p[1])), low = Math.min(...far.map(p => p[1])), bar = frise(col(ks[0]), A, Z, far.map((p, i) => { const X = ((p[0] - A) / (Z - A) * 300).toFixed(1), Y = (2 + (top - p[1]) / (top - low || 1) * 20).toFixed(1); return !i ? `M${X} ${Y}` : ks[0] === "fedhigh" ? `H${X}V${Y}` : `L${X} ${Y}`; }).join(""), (u, v, direct) => { if (!store.get("frise")) { store.set("frise", "1"); document.querySelectorAll(".tip").forEach(t => t.hidden = true); } aim(u, v, direct); });
+  const tip = el("div", "sub tip", "Déplace la fenêtre pour remonter le temps, étire ses bords pour zoomer."); tip.hidden = !!store.get("frise");
+  const mv = e => { const r = well.firstChild.getBoundingClientRect(); put(a + ((e.clientX - r.left) * W / r.width - 3) / (E - 3) * (b - a)); };
+  doigt(well, 2500); well.addEventListener("pointerdown", mv); well.addEventListener("pointermove", mv); for (const n of ["pointerleave", "pointercancel"]) well.addEventListener(n, () => put(null));
+  [lo, hi, st] = fit(); draw(); bar.show(a, b); box.append(keys, well, bar.e, tip);
+  const api = { box, go: () => aim(...of(range)), play: () => play(1500) }; return api;
 }
 function bars(k, n, W, H, txt) {
   const p = D.ind[k].pts.slice(-n), v = p.map(a => a[1] ?? 0), hi = Math.max(...v, 0), lo = Math.min(...v, 0), B = txt ? 18 : 2, y = a => 3 + (hi - a) / (hi - lo || 1) * (H - B - 6), sw = W / n, bw = Math.min(20, sw * .62), s = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${INFO[k][0]}, dernière valeur ${main(k)}.` }), all = [];
@@ -115,13 +130,13 @@ function cNext() {
   const tick = () => { const s = Math.max(0, Math.floor((new Date(e.t) - Date.now()) / 1000)); [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60].forEach((v, i) => { const t = i ? String(v).padStart(2, "0") : String(v); if (b[i].textContent !== t) b[i].textContent = t; }); };
   tick(); clearInterval(clock); clock = setInterval(() => { if (document.hidden || $("#ind").hidden) return; if (new Date(e.t) <= Date.now()) { sig = ""; drawInd(); } else tick(); }, 1000); return c;
 }
-function pickRange(redraw) {
-  const p = el("div", "pick"), i = el("i"), set = () => { i.style.transform = `translateX(calc(${[1, 3, 5].indexOf(range)} * (100% + 4px)))`; p.querySelectorAll("button").forEach((b, n) => b.setAttribute("aria-pressed", [1, 3, 5][n] === range)); };
-  p.append(i); for (const y of [1, 3, 5]) { const b = el("button", "", y > 1 ? y + " ans" : "1 an"); b.onclick = () => { range = y; store.set("rgd", y); set(); redraw(); }; p.append(b); } set(); return p;
+function pickRange(g) {
+  const p = el("div", "pick"), i = el("i"), set = r => { i.style.opacity = r ? 1 : 0; if (r) i.style.transform = `translateX(calc(${[1, 3, 5].indexOf(r)} * (100% + 4px)))`; p.querySelectorAll("button").forEach((b, n) => b.setAttribute("aria-pressed", [1, 3, 5][n] === r)); }; g.span = set;
+  p.append(i); for (const y of [1, 3, 5]) { const b = el("button", "", y > 1 ? y + " ans" : "1 an"); b.onclick = () => { range = y; store.set("rgd", y); g.go(); }; p.append(b); } set(range); return p;
 }
 function cPrices() {
   const c = card(), n = el("div", "big"); head(c, "cpi", "Inflation", "Hausse des prix sur 1 an"); c.append(n); n.style.margin = "0 0 10px"; c.go.push(count(n, "cpi", last("cpi")[1], v => fmt("cpi", v)));
-  const g = plot(["cpi", "corecpi"], ["Totale", "Sous-jacente"], 200); c.append(g.box, pickRange(g.go)); c.go.push(g.play);
+  const g = plot(["cpi", "corecpi"], ["Totale", "Sous-jacente"], 200); c.append(g.box, pickRange(g)); c.go.push(g.play);
   if (D.ind.cpi.pts.some(p => p[1] == null)) c.append(el("div", "sub", "En pointillé : mois jamais publiés.")); c.lastChild.style.marginTop = "10px"; return c;
 }
 function cGoal() {
@@ -146,18 +161,18 @@ function cHeat() {
   head(c, "cpim", "Les prix, mois par mois", "Variation du CPI sur 1 mois"); g.append(el("span")); [..."JFMAMJJASOND"].forEach(a => g.append(el("span", "", a)));
   const put = (d, i) => { g.querySelector(".on")?.classList.remove("on"); i?.classList.add("on"); read.textContent = m.get(d) == null ? "Pas publié" : fmt("cpim", m.get(d)); sub.textContent = at(d, { month: "long", year: "numeric" }); };
   for (let y = Y - 4; y <= Y; y++) { g.append(el("span", "y", y)); for (let n = 1; n < 13; n++) { const d = `${y}-${String(n).padStart(2, "0")}-01`, i = el("i"), v = m.get(d); if (v != null) { const l = L.find(l => +v.toFixed(2) < l[0]) || L[4]; i.style.background = `var(--${l[1]})`; if (l[3] < 1) i.style.background = `color-mix(in srgb,var(--${l[1]}) 40%,var(--paper))`; } else if (m.has(d)) i.className = "no"; if (m.has(d)) i.dataset.d = d; i.style.transitionDelay = (n * 28 + (y - Y + 4) * 45) + "ms"; g.append(i); } }
-  const mv = e => { const i = document.elementFromPoint(e.clientX, e.clientY); if (i?.dataset?.d) put(i.dataset.d, i); }; g.addEventListener("pointerdown", mv); g.addEventListener("pointermove", mv);
+  const mv = e => { const i = document.elementFromPoint(e.clientX, e.clientY); if (i?.dataset?.d) put(i.dataset.d, i); }; doigt(g); g.addEventListener("pointerdown", mv); g.addEventListener("pointermove", mv);
   const lev = el("div", "lev"); for (const l of L) { const s = el("span"), i = el("i"); i.style.background = l[3] < 1 ? `color-mix(in srgb,var(--${l[1]}) 40%,var(--paper))` : `var(--${l[1]})`; s.append(i, l[2]); lev.append(s); }
   const z = last("cpim")[0]; put(z, g.querySelector(`[data-d="${z}"]`)); sub.style.marginBottom = "12px"; c.append(read, sub, g, lev); return c;
 }
 function cJobs() {
   const c = card(), n = el("div", "big"), sub = el("div", "sub"), W = Math.min(innerWidth, 640) - 68, [s, all, , sw, p] = bars("payrolls", 12, W, 150, true), l = last("payrolls"); head(c, "payrolls", "Emplois créés", "Par mois, hors agriculture");
   const f = v => nf(Math.round(v) * 1000, 0, true), day = d => at(d, { month: "long", year: "numeric" }); sub.textContent = day(l[0]); sub.style.marginBottom = "12px"; c.go.push(count(n, "payrolls", l[1], f)); c.bars = all;
-  const mv = e => { const r = s.getBoundingClientRect(), a = p[Math.max(0, Math.min(11, Math.floor((e.clientX - r.left) * W / r.width / sw)))]; if (a[1] != null) { n.textContent = f(a[1]); sub.textContent = day(a[0]); } }; s.style.touchAction = "pan-y"; s.addEventListener("pointerdown", mv); s.addEventListener("pointermove", mv);
+  const mv = e => { const r = s.getBoundingClientRect(), a = p[Math.max(0, Math.min(11, Math.floor((e.clientX - r.left) * W / r.width / sw)))]; if (a[1] != null) { n.textContent = f(a[1]); sub.textContent = day(a[0]); } }; doigt(s); s.addEventListener("pointerdown", mv); s.addEventListener("pointermove", mv);
   const k = known("payrolls"), mean = q => q.reduce((a, b) => a + b[1], 0) / q.length; c.append(n, sub, s, wells([["Moyenne 3 mois", f(mean(k.slice(-3)))], ["Moyenne 12 mois", f(mean(k.slice(-12)))]])); return c;
 }
 function cRates() {
-  const c = card(); head(c, "fedhigh", "Taux d'intérêt", "Fed, et emprunts d'État américains"); const g = plot(["fedhigh", "us2y", "us10y"], ["Fed (max.)", "2 ans", "10 ans"], 190); c.append(g.box, pickRange(g.go)); c.go.push(g.play);
+  const c = card(); head(c, "fedhigh", "Taux d'intérêt", "Fed, et emprunts d'État américains"); const g = plot(["fedhigh", "us2y", "us10y"], ["Fed (max.)", "2 ans", "10 ans"], 190); c.append(g.box, pickRange(g)); c.go.push(g.play);
   const f = nextOf(e => e.kind === "fomc"), o = past("us10y", 1); c.append(wells([["Taux de la Fed", main("fedhigh")], ["10 ans, sur 1 mois", nf(last("us10y")[1] - o[1], 2, true) + " pt"]]), wells([["Écart 10 ans et 2 ans", nf(last("us10y")[1] - last("us2y")[1], 2, true) + " pt"], ["Prochaine décision", f ? new Date(f.t).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "n.c."]])); c.lastChild.style.marginTop = "10px"; return c;
 }
 
