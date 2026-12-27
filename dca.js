@@ -266,16 +266,17 @@ function drawPf() {
 }
 
 /* ---------- News triées et sources ---------- */
-const YES = /\bfed\b|fomc|federal reserve|r[ée]serve f[ée]d[ée]rale|inflation|\bcpi\b|\bpce\b|\bjobs?\b|payroll|unemployment|ch[ôo]mage|emploi|s&p|nasdaq|dow jones|wall street|stocks?\b|stock market|bourse|actions am[ée]ricaines|treasury|yields?|bonds?|obligations|taux|rate (cut|hike)|interest rate|tariff|droits de douane|recession|r[ée]cession|\bgdp\b|\bpib\b|[ée]tats-unis|am[ée]ricain|earnings|dollar|\bbce\b|monetary|economy|economic projections|warsh|nvidia/i;
+const YES = /\bfed\b|fomc|federal reserve|r[ée]serve f[ée]d[ée]rale|inflation|\bcpi\b|\bpce\b|\bjobs?\b|payroll|unemployment|ch[ôo]mage|emploi|s&p|nasdaq|dow jones|wall street|stocks?\b|stock market|bourse|actions am[ée]ricaines|[ée]conomie|croissance|treasury|yields?|bonds?|obligations|taux|rate (cut|hike)|interest rate|tariff|droits de douane|recession|r[ée]cession|\bgdp\b|\bpib\b|earnings|dollar|\bbce\b|monetary|economy|economic projections|warsh|nvidia/i;
 const NO = /^agencies|reserve board (announces|invites|finalizes|releases results|issues)|moneyist|enforcement action|bancorp|approval of application|my (brother|sister|parents|mother|father|wife|husband|son|daughter|nephew|niece|boss|co-worker)|property portfolio|college fed|secret santa|opening remarks|introductory remarks|appraisal|canad/i;
 const good = n => YES.test(n.title) && !NO.test(n.title);
+let pfDay = "", pfGen = "";
 filterN = "ess";
 drawNews = () => {
   const box = $("#news"); box.replaceChildren(chips([["ess", "Essentiel"], ["francais", "En français"], ["fed", "Fed"], ["all", "Tout"]], filterN, k => { filterN = k; drawNews(); }));
   const l = D.news.filter(n => filterN === "all" || (filterN === "ess" ? good(n) : n.tag === filterN));
   if (!l.length) box.append(el("p", "empty", "Pas de news récentes ici. Essaie « Tout »."));
   l.forEach(n => { const a = el("a", "news"), m = el("span", "meta", n.src + ", " + ago(n.t)); if (/^https?:/.test(n.link)) a.href = n.link; a.target = "_blank"; a.rel = "noopener"; if (prevSeen && n.t > prevSeen) m.append(" ", el("span", "new", "Nouveau")); a.append(el("b", "", n.title), m); box.append(a); });
-  drawPf();
+  const day = today(), gen = view === "plan" ? D.generated : ""; if (day !== pfDay || (gen && gen !== pfGen)) { pfDay = day; pfGen = gen; drawPf(); } // sans nouveauté, ne pas refermer ce qui est ouvert
 };
 const SRC = { us10y: "Trésor américain", us2y: "Trésor américain", fedhigh: "Fed de New York", eurusd: "BCE", pce: "BEA, via FRED", corepce: "BEA, via FRED", gdp: "BEA, via FRED", claims: "Département du Travail, via FRED" };
 const open0 = openInd; openInd = k => { open0(k); $("#sheet").lastElementChild.textContent = "Source : " + (SRC[k] || "BLS") + "."; };
