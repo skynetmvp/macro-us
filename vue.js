@@ -78,10 +78,11 @@ chart = (k, target, onpick) => {
   draw(s, k, pts, x, y, 2.25);
   if (target != null) tx(2, y(target) - 7, "Objectif Fed : " + nf(target, 0) + " %").style.fill = "var(--seal)";
   const cur = sv("line", { y1: T, y2: H - B, stroke: "var(--soft)", opacity: 0 }), dot = sv("circle", { r: 4.5, fill: "var(--green)", stroke: "var(--paper)", "stroke-width": 2, opacity: bar ? 0 : 1 });
-  const put = (i, on) => { cur.setAttribute("x1", x(i)); cur.setAttribute("x2", x(i)); cur.setAttribute("opacity", on ? 1 : 0); dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(pts[i][1])); };
-  const end = () => { put(pts.length - 1, 0); onpick(null); };
+  const known1 = pts.flatMap((p, i) => p[1] == null ? [] : [[x(i), y(p[1])]]), go = glisse(X => { cur.setAttribute("x1", X); cur.setAttribute("x2", X); dot.setAttribute("cx", X); dot.setAttribute("cy", sur(known1, X, k === "fedhigh")); });
+  const put = (i, on, now) => { cur.setAttribute("opacity", on ? 1 : 0); go(x(i), now); };
+  const end = () => { if (!s.isConnected) return; put(pts.length - 1, 0); onpick(null); };
   const mv = e => { const q = s.getBoundingClientRect(), X = (e.clientX - q.left) * W / q.width; let b = -1; pts.forEach((p, i) => { if (p[1] != null && (b < 0 || Math.abs(x(i) - X) < Math.abs(x(b) - X))) b = i; }); put(b, 1); onpick(pts[b]); };
-  s.append(cur, dot); put(pts.length - 1, 0);
+  s.append(cur, dot); put(pts.length - 1, 0, true); doigt(s, 2500);
   s.addEventListener("pointerdown", mv); s.addEventListener("pointermove", mv); s.addEventListener("pointerleave", end); s.addEventListener("pointercancel", end);
   return s;
 };
