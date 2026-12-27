@@ -10,7 +10,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "prev.json")
 NOW = datetime.now(timezone.utc)
-VERSION = 3
+VERSION = 4
 H = 10            # séances
 SHOWN = 400       # trajectoires publiées pour le graphique, sur les 60 000 simulées
 WEIGHT = 0.5      # part des options dans le mélange, fixée d'avance
@@ -447,7 +447,8 @@ def run(raw, old):
         "test": {"n": bt["n"], "from": days[bt["from"]], **{k: round(bt[k], 3) for k in ("in50", "in80", "in95", "below", "above", "up")},
                  "gain": {k: round(v, 3) for k, v in bt["gain"].items()}, "years": {k: round(float(np.mean(v)), 2) for k, v in years.items() if len(v) > 100}},
         "log": log[-90:], "cpi": raw.get("cpi", old.get("cpi", {})), "cpi_t": raw.get("cpi_t", old.get("cpi_t", "")),
-        "par": {"a": round(m.p[1], 3), "g": round(m.p[2], 3), "b": round(m.p[3], 3)},
+        # réglages du jour, montrés dans l'explication du calcul (mu en % par séance, lt en % par an)
+        "par": {"a": round(m.p[1], 4), "g": round(m.p[2], 4), "b": round(m.p[3], 4), "mu": round(m.mu * 100, 4), "lt": lev(m.var), "sz": round(float(np.std(m.z)), 3), "nz": len(m.z)},
     }
 
 
