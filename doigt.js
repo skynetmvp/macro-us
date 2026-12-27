@@ -9,23 +9,61 @@ document.head.append(Object.assign(document.createElement("style"), { textConten
 .brush u{position:absolute;top:0;bottom:0;background:var(--paper);opacity:.62}.brush u:first-of-type{left:0;border-radius:12px 0 0 12px}.brush u:last-of-type{right:0;border-radius:0 12px 12px 0}
 .brush .win{position:absolute;top:0;bottom:0;border-radius:12px;border:2px solid var(--c);transition:box-shadow .25s}.brush.on .win{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 26%,transparent)}
 .brush .win::before,.brush .win::after{content:"";position:absolute;top:calc(50% - 9px);width:4px;height:18px;border-radius:2px;background:var(--c)}.brush .win::before{left:3px}.brush .win::after{right:3px}
-.card .sub.tip{margin-top:8px}` }));
+.card .sub.tip{margin-top:8px}
+.duo{position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .2s}.duo.on{opacity:1}
+.duo .band{position:absolute;border:solid var(--ink);border-width:0 1.5px;background:color-mix(in srgb,var(--ink) 9%,transparent)}.duo i{position:absolute;width:11px;height:11px;margin:-5.5px;border-radius:50%;border:2px solid var(--paper);background:var(--c)}
+.duo.mv .band,.duo.mv>i{transition:left .09s linear,width .09s linear,top .09s linear}
+.duo .bub{position:absolute;width:max-content;padding:8px 13px 9px;border-radius:14px;background:var(--sheet);color:var(--ink);box-shadow:0 0 0 1px var(--rule),0 6px 18px var(--lo);font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums;transform:translateY(-100%)}
+.duo .bub small{display:block;font-size:12.5px;color:var(--soft)}.duo .bub p{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin:2px 0 0!important;white-space:nowrap}.duo .bub b{font-weight:650;font-size:16px}.duo .bub p span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+@media(prefers-reduced-motion:reduce){.duo.mv .band,.duo.mv>i{transition:none}}` }));
 
+// Deux doigts : duo, fait par ecart(), montre la différence entre les deux dates touchées.
 // Le doigt : on attend de savoir s'il lit le graphique ou s'il fait défiler la page. keep : temps pendant lequel la valeur lue reste affichée.
-function doigt(e, keep = 0) {
-  let x = 0, y = 0, on = 0, hold = 0, away = 0; e.classList.add("touch"); // on : 0 rien, 1 on hésite, 2 lecture, 3 la page défile
+function doigt(e, keep = 0, duo) {
+  let x = 0, y = 0, on = 0, hold = 0, away = 0, gone = 0, ids = []; e.classList.add("touch"); // on : 0 rien, 1 on hésite, 2 lecture, 3 la page défile, 4 deux doigts, 5 un des deux est levé
   for (const k of ["pointerdown", "pointermove", "pointerup", "pointerleave", "pointercancel", "pointerout"]) e.addEventListener(k, v => { if (v.isTrusted && v.pointerType === "touch") v.stopImmediatePropagation(); }, true);
   const send = k => e.dispatchEvent(new PointerEvent(k, { clientX: x, clientY: y, pointerType: "touch", pressure: .5, bubbles: true }));
   const start = () => { clearTimeout(hold); on = 2; send("pointerdown"); };
   const stop = tap => { clearTimeout(hold); if (on === 1 && tap) start(); if (on === 2) { send("pointerup"); away = setTimeout(send, keep, "pointerleave"); } on = 0; };
-  e.addEventListener("touchstart", v => { clearTimeout(away); if (v.touches.length > 1) return stop(); x = v.touches[0].clientX; y = v.touches[0].clientY; on = 1; clearTimeout(hold); hold = setTimeout(start, 160); }, { passive: true });
+  const both = v => { const p = ids.map(i => [...v.touches].find(t => t.identifier === i)); if (p[0] && p[1]) duo.on(p.map(t => t.clientX)); };
+  e.addEventListener("touchstart", v => {
+    clearTimeout(away); clearTimeout(gone);
+    if (duo && v.touches.length === 2 && on !== 3 && [...v.touches].every(t => e.contains(t.target))) {
+      if (v.cancelable) v.preventDefault(); if (!on) { x = v.touches[0].clientX; y = v.touches[0].clientY; }
+      if (on < 4) { if (on !== 2) start(); send("pointerup"); send("pointerleave"); } // la lecture à un doigt s'efface
+      on = 4; ids = [...v.touches].map(t => t.identifier); return both(v);
+    }
+    if (v.touches.length > 1) return on < 4 && stop(); duo?.off(); x = v.touches[0].clientX; y = v.touches[0].clientY; on = 1; clearTimeout(hold); hold = setTimeout(start, 160);
+  }, { passive: !duo });
   e.addEventListener("touchmove", v => {
+    if (on > 3) { if (v.cancelable) v.preventDefault(); if (on === 4) both(v); return; }
     const t = v.touches[0], a = Math.abs(t.clientX - x), b = Math.abs(t.clientY - y);
     if (on === 1) { if (b > 6 && b > a) { on = 3; clearTimeout(hold); } else { if (a >= b && v.cancelable) v.preventDefault(); if (a > 4) start(); } }
     if (on === 2) { if (v.cancelable) v.preventDefault(); x = t.clientX; y = t.clientY; send("pointermove"); }
   }, { passive: false });
-  e.addEventListener("touchend", () => stop(true)); e.addEventListener("touchcancel", () => stop());
+  e.addEventListener("touchend", v => { if (on < 4) return stop(true); on = v.touches.length ? 5 : 0; if (!on) gone = setTimeout(duo.off, 3500); });
+  e.addEventListener("touchcancel", () => { if (on < 4) return stop(); on = 0; duo.off(); });
+  if (duo) e.addEventListener("gesturestart", v => v.preventDefault()); // Safari : pas de zoom de la page
 }
+// L'écart entre deux dates. o : el() le dessin, W() sa largeur interne, band [haut, bas], at(X) le point le plus proche { x, d, y: [], … }, colors, say(a, b) les lignes [nom, écart, couleur].
+function ecart(o) {
+  const l = el("div", "duo"), band = el("div", "band"), bub = el("div", "bub"), dots = [0, 1].flatMap(() => o.colors.map(c => { const i = el("i"); i.style.setProperty("--c", c); return i; })); l.append(band, ...dots, bub); let key = "";
+  return {
+    on(p) {
+      const s = o.el(), box = s.parentNode; if (l.parentNode !== box) { box.style.position = "relative"; box.append(l); }
+      const r = s.getBoundingClientRect(), q = box.getBoundingClientRect(), k = r.width / o.W(), L = r.left - q.left, T = r.top - q.top, [a, b] = p.map(v => (v - r.left) / k).sort((u, v) => u - v).map(o.at), id = a.x + "/" + b.x; if (id === key) return; key = id;
+      band.style.cssText = `left:${L + a.x * k}px;width:${(b.x - a.x) * k}px;top:${T + o.band[0] * k}px;height:${(o.band[1] - o.band[0]) * k}px`;
+      [a, b].forEach((m, n) => m.y.forEach((y, i) => { const e = dots[n * o.colors.length + i]; e.style.left = L + m.x * k + "px"; e.style.top = T + y * k + "px"; }));
+      bub.replaceChildren(el("small", "", a.x === b.x ? "Écarte les doigts" : `${a.d} → ${b.d}`), ...o.say(a, b).map(([n, t, c]) => { const e = el("p"); e.style.setProperty("--c", c); e.append(el("span", "", n), el("b", "", t)); return e; }));
+      bub.style.top = T - 5 + "px"; bub.style.left = Math.max(0, Math.min(q.width - bub.offsetWidth, L + (a.x + b.x) / 2 * k - bub.offsetWidth / 2)) + "px";
+      if (!l.classList.contains("on")) { l.classList.add("on"); requestAnimationFrame(() => l.classList.add("mv")); }
+    },
+    off() { key = ""; l.classList.remove("on", "mv"); }
+  };
+}
+// Écart d'un indicateur : en points s'il est déjà en %, sinon en % (et en valeur). Calculé sur les chiffres affichés.
+const delta = (k, a, b) => { const i = D.ind[k], r = v => +v.toFixed(i.dec), d = r(b) - r(a); if (i.unit === "%") return nf(d, i.dec, true) + " pt"; const v = nf(d, i.dec, true) + U[i.unit]; return k === "payrolls" || !r(a) ? v : `${nf((r(b) / r(a) - 1) * 100, 1, true)} % (${v})`; };
+const quand = (k, d) => D.ind[k].freq === "d" ? new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : period(k, d, false);
 // Le curseur glisse vers sa cible au lieu de sauter d'un point à l'autre
 function glisse(apply) {
   let x = null, to = 0, raf = 0, t0 = 0;
