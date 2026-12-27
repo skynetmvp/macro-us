@@ -87,7 +87,7 @@ def cboe(name, col):
 
 def rates():
     y2, y10 = {}, {}
-    for y in range(2016, NOW.year + 1):
+    for y in range(2016, (NOW - timedelta(days=4)).year + 1):  # pas encore de taux les premiers jours de janvier
         url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
                f"{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&page&_format=csv")
         for x in csv.DictReader(io.StringIO(get(url))):
