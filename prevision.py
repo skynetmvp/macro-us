@@ -10,8 +10,9 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "prev.json")
 NOW = datetime.now(timezone.utc)
-VERSION = 2
+VERSION = 3
 H = 10            # séances
+SHOWN = 400       # trajectoires publiées pour le graphique, sur les 60 000 simulées
 WEIGHT = 0.5      # part des options dans le mélange, fixée d'avance
 FADE = 0.95       # l'écart entre options et GARCH se résorbe de 5 % par séance
 FIRST = 1500      # séances d'apprentissage avant le premier test
@@ -411,6 +412,9 @@ def run(raw, old):
     pct = (np.exp(sim) - 1) * 100
     end, low = pct[:, -1], pct.min(1)
     flat = (np.exp(m.simulate([N], np.ones_like(fut), 60000)[0][:, -1]) - 1) * 100
+    # Répartition de toutes les arrivées, par tranche de 0,5 % (les extrêmes vont dans la dernière tranche)
+    lim = math.ceil(np.abs(pct[:SHOWN]).max() * 2) / 2
+    bars = np.histogram(np.clip(end, -lim, lim - 1e-6), np.arange(-lim, lim + 0.25, 0.5))[0] / len(end)
     typical = float(np.median(np.sqrt(m.h[-1251:-1] * 252)) * 100)
     p5 = float(np.quantile(end, .05))
     lev = lambda h: round(float(np.sqrt(h * np.var(m.z) * 252) * 100), 1)
@@ -431,6 +435,8 @@ def run(raw, old):
     return {
         "v": VERSION, "ref": last, "t": NOW.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "days": [{"d": d, "ev": [k for k, s in KINDS if d in s], "q": [round(float(x), 2) for x in np.quantile(pct[:, j], QS)]} for j, d in enumerate(nxt)],
+        # tirages indépendants : les premiers forment déjà un échantillon au hasard
+        "paths": [[round(float(x), 2) for x in p] for p in pct[:SHOWN]], "hist": {"lo": -lim, "step": 0.5, "p": [round(float(x), 4) for x in bars]},
         "up": round(float((end > 0).mean()), 3), "es": round(float(end[end <= p5].mean()), 2),
         "touch": {k: round(float((low <= -float(k)).mean()), 3) for k in ("3", "5", "10")},
         "vol": {"now": lev(m.h[-1]), "garch": lev(m.g[-1]), "options": lev(m.g[-1] * math.exp(m.gap[-1])), "usual": round(typical * float(np.std(m.z)), 1)},
@@ -462,7 +468,7 @@ def main():
     new["seen"] = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(new, f, ensure_ascii=False, separators=(",", ":"))
-    print(json.dumps({k: v for k, v in new.items() if k not in ("log", "cpi")}, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in new.items() if k not in ("log", "cpi", "paths")}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
