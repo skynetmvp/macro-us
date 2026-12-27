@@ -3,7 +3,7 @@ Volatilité GJR-GARCH mélangée à celle des options (VIX 9 et 30 jours), chocs
 jours CPI / emploi / Fed plus agités, et test glissant sur le passé sans regarder l'avenir.
 Seuls des résultats en % sont publiés, jamais les cours : l'indice appartient à S&P et le VIX au Cboe.
 Sources : Cboe (indice et volatilités), Trésor et Fed de New York (taux), BLS (inflation)."""
-import csv, io, json, math, os, sys, time, urllib.request
+import csv, hashlib, io, json, math, os, sys, time, urllib.request
 from datetime import date, datetime, timedelta, timezone
 import numpy as np
 
@@ -393,6 +393,14 @@ def sensitivity(days, r, y2, kinds):
     return out
 
 
+def knobs(m, i):
+    """Réglages estimés pour la séance i, montrés dans l'app (mu en % par séance, lt et vol en % par an)."""
+    lev = lambda h: round(float(np.sqrt(h * np.var(m.z) * 252) * 100), 1)
+    return {"par": {"a": round(m.p[1], 4), "g": round(m.p[2], 4), "b": round(m.p[3], 4), "mu": round(m.mu * 100, 4), "lt": lev(m.var), "sz": round(float(np.std(m.z)), 3), "nz": len(m.z)},
+            "vol": {"now": lev(m.h[i]), "garch": lev(m.g[i]), "options": lev(m.g[i] * math.exp(m.gap[i]))},
+            "boost": {k: round(float(b), 2) for (k, _), b in zip(KINDS, m.b)}}
+
+
 def run(raw, old):
     px = raw["SPX"]
     days = sorted(px)
@@ -417,7 +425,7 @@ def run(raw, old):
     bars = np.histogram(np.clip(end, -lim, lim - 1e-6), np.arange(-lim, lim + 0.25, 0.5))[0] / len(end)
     typical = float(np.median(np.sqrt(m.h[-1251:-1] * 252)) * 100)
     p5 = float(np.quantile(end, .05))
-    lev = lambda h: round(float(np.sqrt(h * np.var(m.z) * 252) * 100), 1)
+    now, was = knobs(m, N), knobs(Model(r, imp, kinds, N - 1, lo), N - 1)   # réglages du jour et de la séance d'avant
     years = {}
     for i, ok in zip(idx, in80):
         years.setdefault(days[i][:4], []).append(bool(ok))
@@ -439,8 +447,8 @@ def run(raw, old):
         "paths": [[round(float(x), 2) for x in p] for p in pct[:SHOWN]], "hist": {"lo": -lim, "step": 0.5, "p": [round(float(x), 4) for x in bars]},
         "up": round(float((end > 0).mean()), 3), "es": round(float(end[end <= p5].mean()), 2),
         "touch": {k: round(float((low <= -float(k)).mean()), 3) for k in ("3", "5", "10")},
-        "vol": {"now": lev(m.h[-1]), "garch": lev(m.g[-1]), "options": lev(m.g[-1] * math.exp(m.gap[-1])), "usual": round(typical * float(np.std(m.z)), 1)},
-        "cal": {"boost": {k: round(float(b), 2) for (k, _), b in zip(KINDS, m.b)},
+        "vol": {**now["vol"], "usual": round(typical * float(np.std(m.z)), 1)},
+        "cal": {"boost": now["boost"],
                 "wide": round(float(np.subtract(*np.quantile(end, [.9, .1])) / np.subtract(*np.quantile(flat, [.9, .1])) - 1), 3)},
         "macro": macro, "sens": sensitivity(days, r, fill(raw["y2"], days), kinds) if macro else old.get("sens", {}),
         "dir": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in dirn.items()} or old.get("dir", {}),
@@ -448,7 +456,7 @@ def run(raw, old):
                  "gain": {k: round(v, 3) for k, v in bt["gain"].items()}, "years": {k: round(float(np.mean(v)), 2) for k, v in years.items() if len(v) > 100}},
         "log": log[-90:], "cpi": raw.get("cpi", old.get("cpi", {})), "cpi_t": raw.get("cpi_t", old.get("cpi_t", "")),
         # réglages du jour, montrés dans l'explication du calcul (mu en % par séance, lt en % par an)
-        "par": {"a": round(m.p[1], 4), "g": round(m.p[2], 4), "b": round(m.p[3], 4), "mu": round(m.mu * 100, 4), "lt": lev(m.var), "sz": round(float(np.std(m.z)), 3), "nz": len(m.z)},
+        "par": now["par"], "was": {"d": days[-2], **was}, "n": N,
     }
 
 
@@ -458,14 +466,18 @@ def main():
             old = json.load(f)
     except (OSError, ValueError):
         old = {}
-    # Une clôture par jour : inutile de demander les cours plus d'une fois toutes les 3 heures
-    if old.get("v") == VERSION and old.get("seen", "") > (NOW - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"):
+    # Les cours sont revérifiés à chaque passage du robot, sauf s'ils viennent de l'être
+    if old.get("sig") and old.get("v") == VERSION and old.get("seen", "") > (NOW - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ"):
         return
     raw = load(old)
-    if old.get("v") == VERSION and old.get("ref") == max(raw["SPX"]) and (old.get("macro") or "cpi" not in raw):
+    # Tout est réestimé dès qu'une donnée a changé : nouvelle clôture, VIX arrivé après l'indice, taux, CPI, valeur corrigée
+    sig = hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest()[:16]
+    same = old.get("v") == VERSION and old.get("ref") == max(raw["SPX"])
+    if same and (old.get("sig") == sig or (old.get("macro") and "cpi" not in raw and old.get("sig"))):
         new = old
     else:
         new = run(raw, old)
+        new["sig"] = sig
     new["seen"] = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(new, f, ensure_ascii=False, separators=(",", ":"))
