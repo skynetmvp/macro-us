@@ -109,7 +109,9 @@ function plot(ks, names, H) { // plusieurs séries, une seule échelle, lecture 
   const far = P[0].filter(p => p[1] != null), top = Math.max(...far.map(p => p[1])), low = Math.min(...far.map(p => p[1])), bar = frise(col(ks[0]), A, Z, far.map((p, i) => { const X = ((p[0] - A) / (Z - A) * 300).toFixed(1), Y = (2 + (top - p[1]) / (top - low || 1) * 20).toFixed(1); return !i ? `M${X} ${Y}` : ks[0] === "fedhigh" ? `H${X}V${Y}` : `L${X} ${Y}`; }).join(""), (u, v, direct) => { if (!store.get("frise")) { store.set("frise", "1"); document.querySelectorAll(".tip").forEach(t => t.hidden = true); } aim(u, v, direct); });
   const tip = el("div", "sub tip", "Déplace la fenêtre pour remonter le temps, étire ses bords pour zoomer."); tip.hidden = !!store.get("frise");
   const mv = e => { const r = well.firstChild.getBoundingClientRect(); put(a + ((e.clientX - r.left) * W / r.width - 3) / (E - 3) * (b - a)); };
-  doigt(well, 2500); well.addEventListener("pointerdown", mv); well.addEventListener("pointermove", mv); for (const n of ["pointerleave", "pointercancel"]) well.addEventListener(n, () => put(null));
+  const two = ecart({ el: () => well.firstChild, W: () => W, band: [T, H - B], colors: ks.map(col), say: (m, n) => ks.map((k, i) => [names[i], delta(k, m.v[i], n.v[i]), col(k)]),
+    at: X => { const t = a + (X - 3) / (E - 3) * (b - a), p = V.map(v => v.pts.reduce((u, w) => Math.abs(w[0] - t) < Math.abs(u[0] - t) ? w : u)), x = 3 + (p[0][0] - a) / (b - a) * (E - 3); return { x, d: quand(ks[0], p[0][2]), y: V.map((v, i) => sur(v.line, x, ks[i] === "fedhigh")), v: p.map(q => q[1]) }; } });
+  doigt(well, 2500, two); well.addEventListener("pointerdown", mv); well.addEventListener("pointermove", mv); for (const n of ["pointerleave", "pointercancel"]) well.addEventListener(n, () => put(null));
   [lo, hi, st] = fit(); draw(); bar.show(a, b); box.append(keys, well, bar.e, tip);
   const api = { box, go: () => aim(...of(range)), play: () => play(1500) }; return api;
 }
