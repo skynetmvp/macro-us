@@ -1,5 +1,5 @@
 // Réseau d'abord, dernière version connue si la connexion manque ou traîne.
-const C = "macro-us-5";
+const C = "macro-us-6";
 const FILES = ["./", "doigt.js", "vue.js", "dca.js", "agenda.js", "maths.js", "prev.js", "dash.js", "anim.js", "data.json", "prev.json", "manifest.webmanifest", "icon-180.png"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => Promise.allSettled(FILES.map(f => c.add(new Request(f, { cache: "no-cache" })))))); });
 self.addEventListener("activate", e => e.waitUntil(
