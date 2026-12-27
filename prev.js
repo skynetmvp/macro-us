@@ -88,20 +88,7 @@ function etf() {
   return q > 0 && px ? { v: q * px.v, d: px.d, hedge: !!S.plan?.hedge } : null;
 }
 
-function method() {
-  const b = $("#sheet"), bar = el("div", "bar"), x = el("button", "", "Fermer"); x.onclick = () => $("#dlg").close(); bar.append(el("h2", "", "La méthode"), x); b.replaceChildren(bar);
-  const t = P.test, g = t.gain;
-  for (const [h, p] of [
-    ["1. L'agitation récente", "Un modèle GJR-GARCH mesure la nervosité du marché séance après séance. Une baisse l'augmente plus qu'une hausse, comme dans la réalité."],
-    ["2. L'avis des options", "Les VIX à 9 jours et à 30 jours donnent l'agitation que le marché paie pour les prochaines semaines. Le modèle fait la moyenne des deux avis."],
-    ["3. Le calendrier", "Les jours de CPI, d'emploi et de Fed comptent plus que les autres, selon ce qu'on a mesuré depuis 2017."],
-    ["4. Monte-Carlo, 60 000 scénarios", "L'ordinateur rejoue de vrais chocs passés, krachs compris, à l'échelle de l'agitation actuelle. Les trajectoires affichées en sont un échantillon, l'éventail les résume toutes."],
-    ["Le contrôle", `Le modèle a été rejoué sur ${nf(t.n, 0)} dates depuis ${at(t.from, { month: "long", year: "numeric" })}, avec seulement ce qu'on savait à chaque date. Il est ${nf(g.complet * 100, 0)} % plus précis qu'une fourchette tirée du simple historique. Le mélange fait mieux que chaque avis pris seul (${nf(g.garch_seul * 100, 0)} % et ${nf(g.options_seules * 100, 0)} %). Les prévisions se chevauchent : il y a environ ${nf(t.n / 10, 0)} périodes vraiment distinctes.`],
-    ["Ses limites", "Il ne voit pas venir une guerre, une faillite ou un krach soudain. Il donne une fourchette, pas une direction. Les modèles de BlackRock et des hedge funds sont secrets : celui-ci utilise des méthodes publiées de la même famille."],
-  ]) b.append(el("h2", "", h), el("p", "", p));
-  b.querySelectorAll("h2").forEach((e, i) => { if (i) { e.style.fontSize = "18px"; e.style.marginTop = "18px"; } });
-  b.append(el("p", "meta", "Calculé à partir des données du Cboe, du Trésor américain, de la Fed de New York et du BLS.")); $("#dlg").showModal(); b.parentNode.scrollTop = 0;
-}
+const how = () => { const b = el("button", "act alt", "Comprendre le calcul"); b.onclick = () => calcul(P); return b; }; // maths.js
 
 /* ---------- Page ---------- */
 function draw() {
@@ -116,7 +103,7 @@ function draw() {
     const mc = monte(), sw = el("div", "pick two"), th = el("i"), set = m => { mode = m; mc.hidden = m !== "mc"; rng.hidden = m === "mc"; th.style.transform = m === "mc" ? "" : "translateX(calc(100% + 4px))"; sw.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", (i ? "fan" : "mc") === m)); };
     sw.append(th); for (const [m, t] of [["mc", "Trajectoires"], ["fan", "Fourchette"]]) { const b = el("button", "", t); b.onclick = () => set(m); sw.append(b); } set(mode); box.append(sw, mc);
   }
-  box.append(rng); out.push(box);
+  box.append(rng, how()); out.push(box);
 
   out.push(el("h2", "", `D'ici le ${long(end.d)}`),
     kv("Finir plus haut", of(P.up), `Fréquence habituelle : ${of(t.up)}`),
@@ -149,7 +136,7 @@ function draw() {
   out.push(el("h2", "", "Suivi en vrai"));
   if (done.length) { out.push(kv("Dans la fourchette", `${done.filter(x => x.real >= x.lo && x.real <= x.hi).length} sur ${done.length}`, "Visé : 8 sur 10")); done.slice(-5).reverse().forEach(x => out.push(kv(`Du ${short(x.d)} au ${short(x.to)}`, pc(x.real), `Prévu : ${pc(x.lo)} à ${pc(x.hi)}`))); }
   else if (next) out.push(el("p", "", `Chaque prévision est gardée puis comparée au résultat. Première vérification après la clôture du ${long(next.to)}.`));
-  const m = el("button", "act alt", "Voir la méthode"); m.onclick = method; out.push(m, el("p", "small", "Des probabilités, pas une certitude ni un conseil d'investissement."));
+  out.push(how(), el("p", "small", "Des probabilités, pas une certitude ni un conseil d'investissement."));
   sec.replaceChildren(...out);
 }
 async function pull() {
