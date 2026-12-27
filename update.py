@@ -94,7 +94,7 @@ def nyfed():
 
 def treasury(back):
     res = {"us2y": [], "us10y": []}
-    for y in range(NOW.year - back, NOW.year + 1):
+    for y in range(NOW.year - back, (NOW - timedelta(days=4)).year + 1):  # pas encore de taux les premiers jours de janvier
         url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
                f"{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&page&_format=csv")
         for r in csv.DictReader(io.StringIO(get(url).decode("utf-8-sig"))):
