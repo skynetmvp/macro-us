@@ -96,11 +96,20 @@ function etf() {
 
 const how = () => { const b = el("button", "act alt", "Comprendre le calcul"); b.onclick = () => calcul(P); return b; }; // maths.js
 
+/* ---------- Fraîcheur : dernier contrôle des cours, prochain recalcul ---------- */
+let fresh = null;
+const state = () => { // la Bourse de New York ferme à 21 h ou 22 h UTC selon la saison
+  const next = P.days[0].d, shut = Date.now() > new Date(next + "T21:00:00Z");
+  return `Cours revérifiés ${ago(P.seen || P.t)}. ` + (shut ? `Clôture du ${long(next)} attendue, recalcul dès qu'elle arrive.` : `Prochain recalcul après la clôture du ${at(next, { weekday: "long", day: "numeric", month: "long" })}.`);
+};
+const tell = () => { if (P && fresh) fresh.textContent = state(); };
+
 /* ---------- Page ---------- */
 function draw() {
   if (!P) { const e = el("div", "empty"); e.append(el("h2", "", failed ? "Prévision indisponible" : "Chargement"), el("p", "", failed ? "Touche « Actualiser » pour réessayer." : "Un instant.")); sec.replaceChildren(e); return; }
   const end = P.days.at(-1), q = end.q, t = P.test, v = P.vol, out = [];
   const lead = el("div", "lead"); lead.append(el("div", "num", `${pc(q[2])} à ${pc(q[6])}`), el("p", "", `Où le S&P 500 devrait finir le ${long(end.d)}, dans 8 cas sur 10. Départ : clôture du ${long(P.ref)}.`)); out.push(lead);
+  lead.append(fresh = el("p", "small")); tell();
   const age = (Date.now() - new Date(P.ref + "T21:00:00Z")) / 864e5; if (age > 5) out.push(el("p", "small", "Cette prévision est ancienne : les nouveaux cours n'ont pas encore été reçus."));
 
   const info = el("div", "pickd"), box = el("div"), rng = el("div", "view"); rng.append(fan(p => { info.replaceChildren(el("b", "", at(p.d, { weekday: "short", day: "numeric", month: "short" })), el("span", "", `${nf(p.q[2], 1, true)} à ${pc(p.q[6])}, milieu ${pc(p.q[4])}`)); }), info);
@@ -129,6 +138,14 @@ function draw() {
   ev.forEach(([k, d]) => out.push(kv(`${NAME[k][1]}, ${short(d)}`, "+" + nf((Math.sqrt(P.cal.boost[k]) - 1) * 100, 0) + " %", "Mouvements plus forts que les autres jours")));
   if (!ev.length) out.push(el("p", "small", "Pas de CPI, d'emploi ni de Fed dans les 10 prochaines séances."));
 
+  if (P.was && P.n) {
+    const A = P.par, W = P.was, was = (f) => `Séance d'avant : ${f(W)}`, row = (t, f) => kv(t, f({ par: A, vol: v, boost: P.cal.boost }), was(f));
+    out.push(el("h2", "", "Réglages du modèle"), el("p", "small", `Réestimés sur ${nf(P.n, 0)} séances à chaque clôture, la dernière le ${long(P.ref)}. Une seule séance de plus les fait peu bouger, c'est normal.`),
+      row("Agitation retenue, par an", x => nf(x.vol.now, 1) + " %"), row("Agitation de long terme", x => nf(x.par.lt, 1) + " %"), row("Tendance, par an", x => nf(x.par.mu * 252, 1, true) + " %"),
+      row("Choc d'une hausse (α)", x => nf(x.par.a, 3)), row("Choc en plus après une baisse (γ)", x => nf(x.par.g, 3)), row("Mémoire de l'agitation (β)", x => nf(x.par.b, 3)),
+      ...[["cpi", "Agitation un jour de CPI"], ["jobs", "Un jour d'emploi"], ["fomc", "Un jour de Fed"]].map(([k, t]) => row(t, x => "×" + nf(x.boost[k], 2))));
+  }
+
   if (Object.keys(P.sens).length) {
     out.push(el("h2", "", "Si une publication fait monter les taux"), el("p", "small", "Réaction moyenne du S&P 500 le jour même, sur 4 ans, quand le taux à 2 ans monte d'un cran habituel."));
     for (const k of ["cpi", "jobs", "fomc"]) { const s = P.sens[k]; if (s) out.push(kv(NAME[k][1], `${pc(s.move)} ± ${nf(2 * s.err, 1)}`, `Taux +${nf(s.step, 2)} pt. ${Math.abs(s.move) > 2 * s.err ? "Effet net" : "Effet trop incertain"}`)); }
@@ -146,7 +163,7 @@ function draw() {
   sec.replaceChildren(...out);
 }
 async function pull() {
-  try { const r = await fetch("prev.json?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw r.status; const d = await r.json(); if (!d.days?.length) throw 0; if (P?.ref !== d.ref) pick = null; if (P?.t === d.t) return; P = d; } catch { failed = true; if (P) return; }
+  try { const r = await fetch("prev.json?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw r.status; const d = await r.json(); if (!d.days?.length) throw 0; if (P?.ref !== d.ref) pick = null; if (P?.t === d.t) { P.seen = d.seen; return tell(); } P = d; } catch { failed = true; if (P) return; }
   draw();
 }
 const nav = document.querySelector('nav [data-tab="news"]');
@@ -156,5 +173,6 @@ addEventListener("DOMContentLoaded", () => {
 });
 const tab1 = tab; tab = k => { tab1(k); if (k === "prev") { pick = null; draw(); } };
 $("#refresh").addEventListener("click", pull); document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
+setInterval(() => { if (!document.hidden && navigator.onLine) pull(); }, 3e5); setInterval(tell, 6e4); // comme les indicateurs, toutes les 5 minutes
 draw(); pull();
 })();
