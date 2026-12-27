@@ -13,7 +13,7 @@ document.head.append(Object.assign(document.createElement("style"), { textConten
 nav button{font-size:11.5px;letter-spacing:-.01em}
 #prev h2{margin-top:30px}#prev p{margin:8px 0}#prev .lead{padding:20px 0 2px}#prev .lead .num{font-size:42px;line-height:1.08;font-weight:500;letter-spacing:-.02em}#prev .lead p{color:var(--soft);font-size:16px;margin:6px 0 0}
 .fan{margin-top:18px;touch-action:pan-y}.fan .ax{fill:var(--soft)}
-.pickd{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border-top:1px solid var(--rule);padding:10px 0 0;font-size:15px}.pickd b{font-weight:600}.pickd span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pickd{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border-top:1px solid var(--rule);padding:10px 0 0;font-size:15px}.pickd b{font-weight:600;white-space:nowrap}@media(max-width:350px){.pickd{flex-wrap:wrap;gap:0 12px}}.pickd span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
 .leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--soft);margin:8px 0 0}.leg i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px;background:var(--green)}
 .yr{display:grid;grid-template-columns:44px 1fr 46px;gap:10px;align-items:center;font-size:14px;padding:5px 0;font-variant-numeric:tabular-nums}.yr>span:last-child{text-align:right}
 .yr div{position:relative;height:10px;background:var(--rule);border-radius:5px}.yr i{display:block;height:100%;background:var(--green);border-radius:5px}.yr div::after{content:"";position:absolute;left:80%;top:-4px;bottom:-4px;border-left:2px solid var(--ink)}
@@ -35,8 +35,9 @@ function fan(show) {
   pts.forEach((p, i) => { if (!p.ev.length) return; s.append(sv("line", { x1: x(i), x2: x(i), y1: T - 4, y2: H - B, stroke: "var(--seal)", "stroke-width": 1.5, "stroke-dasharray": "4 4" })); tx(Math.min(x(i), W - R - 4), T - 10, p.ev.map(k => NAME[k][0]).join(" + "), i > n - 2 ? "end" : "middle").style.fill = "var(--seal)"; });
   [0, Math.round(n / 2), n].forEach((i, k) => tx(k === 2 ? W - R : x(i), H - 6, short(pts[i].d), ["start", "middle", "end"][k]));
   const cur = sv("line", { y1: T, y2: H - B, stroke: "var(--ink)", opacity: 0 }), dot = sv("circle", { r: 4.5, fill: "var(--ink)", stroke: "var(--paper)", "stroke-width": 2 });
-  const put = (i, on) => { cur.setAttribute("x1", x(i)); cur.setAttribute("x2", x(i)); cur.setAttribute("opacity", on ? .6 : 0); dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(pts[i].q[4])); show(pts[i]); };
-  s.append(cur, dot); put(pick ?? n, pick != null);
+  const mid = pts.map((p, i) => [x(i), y(p.q[4])]), go = glisse(X => { cur.setAttribute("x1", X); cur.setAttribute("x2", X); dot.setAttribute("cx", X); dot.setAttribute("cy", sur(mid, X)); });
+  const put = (i, on, now) => { cur.setAttribute("opacity", on ? .6 : 0); go(x(i), now); show(pts[i]); };
+  s.append(cur, dot); put(pick ?? n, pick != null, true); doigt(s);
   const mv = e => { const r = s.getBoundingClientRect(), i = Math.round(((e.clientX - r.left) * W / r.width - 5) / (W - R - 12) * n); pick = Math.max(1, Math.min(n, i)); put(pick, true); };
   s.addEventListener("pointerdown", mv); s.addEventListener("pointermove", e => { if (e.pressure > 0 || e.pointerType === "mouse") mv(e); });
   return s;
@@ -46,7 +47,7 @@ function fan(show) {
 function monte() {
   const LOT = 100, lots = Math.floor(P.paths.length / LOT), box = el("div", "view"), cv = el("canvas", "mc"), g = cv.getContext("2d"), info = el("div", "pickd"), n = P.days.length;
   const still = matchMedia("(prefers-reduced-motion: reduce)"), far = f => P.paths.map(f).sort((a, b) => a - b), lo0 = far(p => Math.min(...p))[3], hi0 = far(p => Math.max(...p)).at(-4), st = [1, 2, 2.5, 5, 10, 20].find(a => (hi0 - lo0) / a <= 9) || 40, lo = lo0 - .3, hi = hi0 + .3;
-  const top = Math.max(...P.hist.p), T = 26, B = 24, LAB = 46, BAR = 40; let set = [], sel = null, day = n, t0 = 0, now = 1e9, raf = 0, W = 0, H = 0;
+  const top = Math.max(...P.hist.p), T = 26, B = 24, LAB = 46, BAR = 40; let set = [], sel = null, day = n, X = 0, t0 = 0, now = 1e9, raf = 0, W = 0, H = 0;
   cv.setAttribute("role", "img"); cv.setAttribute("aria-label", `${LOT} trajectoires simulées du S&P 500 jusqu'au ${long(P.days.at(-1).d)}. Huit fois sur dix, l'arrivée est entre ${pc(P.days.at(-1).q[2])} et ${pc(P.days.at(-1).q[6])}.`);
   const load = () => { set = P.paths.slice(batch * LOT, (batch + 1) * LOT).map(p => [0, ...p]); sel = null; day = n; };
   const R = () => W - LAB - BAR, x = i => 5 + i * (R() - 9) / n, y = v => T + (hi - v) / (hi - lo) * (H - T - B), GO = 1300, LAG = 17, END = GO + LAG * LOT, done = i => Math.max(0, Math.min(1, (now - i * LAG) / GO));
@@ -63,17 +64,17 @@ function monte() {
     const all = Math.min(1, now / END); g.globalAlpha = .85; P.hist.p.forEach((v, i) => { const a = P.hist.lo + i * P.hist.step; if (!v || a >= hi || a + P.hist.step <= lo) return; const y1 = y(Math.min(hi, a + P.hist.step)), y2 = y(Math.max(lo, a)); g.fillStyle = a >= 0 ? teal : pink; g.fillRect(r + 3, y1 + .5, Math.max(v > .0004 ? 1 : 0, v / top * (BAR - 7) * all), Math.max(1, y2 - y1 - 1)); });
     g.globalAlpha = sel != null ? .35 : all; const q = k => [0, ...P.days.map(p => p.q[k])]; g.strokeStyle = C("ink"); g.lineWidth = 1.5; g.setLineDash([5, 4]); path(q(2), all); path(q(6), all); g.setLineDash([]); g.lineWidth = 2.6; path(q(4), all); g.globalAlpha = 1; g.restore();
     const out = set.filter((p, i) => done(i) === 1 && (p[n] < lo || p[n] > hi)); for (const u of [0, 1]) { const o = out.filter(p => p[n] > hi === !!u).map(p => p[n]); if (!o.length) continue; const t = (u ? "▲ meilleur scénario : " : "▼ pire scénario : ") + pc(u ? Math.max(...o) : Math.min(...o)), Y = u ? T + 13 : H - B - 7; g.fillStyle = C("paper"); g.fillRect(4, Y - 12, g.measureText(t).width + 8, 16); g.fillStyle = u ? teal : pink; g.textAlign = "left"; g.fillText(t, 8, Y); }
-    if (sel != null) { const p = set[sel], c = p[n] > 0 ? teal : pink; g.strokeStyle = c; g.lineWidth = 3; path(p, 1); line(x(day), T, x(day), H - B, C("soft")); g.fillStyle = c; g.strokeStyle = C("paper"); g.lineWidth = 2; g.beginPath(); g.arc(x(day), y(p[day]), 5.5, 0, 7); g.fill(); g.stroke();
+    if (sel != null) { const p = set[sel], c = p[n] > 0 ? teal : pink; g.strokeStyle = c; g.lineWidth = 3; path(p, 1); line(X, T, X, H - B, C("soft")); g.fillStyle = c; g.strokeStyle = C("paper"); g.lineWidth = 2; g.beginPath(); g.arc(X, sur(p.map((v, i) => [x(i), y(v)]), X), 5.5, 0, 7); g.fill(); g.stroke();
       info.replaceChildren(el("b", "", at(day ? P.days[day - 1].d : P.ref, { weekday: "short", day: "numeric", month: "short" })), el("span", "", `${pc(p[day])}, à l'arrivée ${pc(p[n])}`)); }
     else info.replaceChildren(el("b", "", end + (end > 1 ? " scénarios" : " scénario")), el("span", "", `${up} en hausse, ${end - up} en baisse`));
   }
   const frame = t => { t0 ||= t; now = t - t0; if (!cv.isConnected) return; draw(); raf = now < END ? requestAnimationFrame(frame) : 0; if (!raf) now = 1e9; };
   const play = () => { cancelAnimationFrame(raf); t0 = 0; if (still.matches) { now = 1e9; draw(); } else { now = 0; raf = requestAnimationFrame(frame); } };
-  let first = true; new ResizeObserver(() => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || (w === W && h === H)) return; W = w; H = h; if (first) { first = false; play(); } else if (!raf) draw(); }).observe(cv);
+  let first = true; new ResizeObserver(() => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || (w === W && h === H)) return; W = w; H = h; X = x(day); if (first) { first = false; play(); } else if (!raf) draw(); }).observe(cv);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (cv.isConnected && W && !raf) draw(); });
   const where = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; }, near = X => Math.max(0, Math.min(n, Math.round((X - 5) / (R() - 9) * n)));
-  let held = false; cv.addEventListener("pointerdown", e => { if (raf) { cancelAnimationFrame(raf); raf = 0; now = 1e9; } const [X, Y] = where(e), f = Math.max(.3, Math.min(n, (X - 5) / (R() - 9) * n)), k = Math.min(n - 1, Math.floor(f)); let best = 1e9; set.forEach((p, i) => { const v = Math.abs(y(p[k] + (p[k + 1] - p[k]) * (f - k)) - Y); if (v < best) { best = v; sel = i; } }); if (best > 40) sel = null; day = near(X); held = true; draw(); });
-  cv.addEventListener("pointermove", e => { if (!held || sel == null) return; day = near(where(e)[0]); draw(); }); for (const k of ["pointerup", "pointercancel", "pointerleave"]) cv.addEventListener(k, () => { held = false; });
+  let held = false; const go = glisse(v => { X = v; draw(); }); doigt(cv); cv.addEventListener("pointerdown", e => { if (raf) { cancelAnimationFrame(raf); raf = 0; now = 1e9; } const [X, Y] = where(e), f = Math.max(.3, Math.min(n, (X - 5) / (R() - 9) * n)), k = Math.min(n - 1, Math.floor(f)); let best = 1e9; set.forEach((p, i) => { const v = Math.abs(y(p[k] + (p[k + 1] - p[k]) * (f - k)) - Y); if (v < best) { best = v; sel = i; } }); if (best > 40) sel = null; day = near(X); held = true; go(x(day), true); });
+  cv.addEventListener("pointermove", e => { if (!held || sel == null) return; day = near(where(e)[0]); go(x(day)); }); for (const k of ["pointerup", "pointercancel", "pointerleave"]) cv.addEventListener(k, () => { held = false; });
   const leg = el("div", "leg"); for (const [c, t] of [["t", "hausse"], ["t d", "baisse"], ["t m", "milieu"], ["t b", "8 sur 10"]]) { const s = el("span"); s.append(el("i", c), t); leg.append(s); }
   const again = el("button", "act alt", "Tirer 100 autres scénarios"); again.onclick = () => { batch = (batch + 1) % lots; load(); play(); };
   load(); box.append(cv, info, leg, el("p", "small", `Chaque trait est un scénario tiré au hasard parmi 60 000. Touche-en un et glisse pour le suivre. À droite : où finissent les 60 000.`), again); return box;
@@ -97,7 +98,7 @@ function draw() {
   const lead = el("div", "lead"); lead.append(el("div", "num", `${pc(q[2])} à ${pc(q[6])}`), el("p", "", `Où le S&P 500 devrait finir le ${long(end.d)}, dans 8 cas sur 10. Départ : clôture du ${long(P.ref)}.`)); out.push(lead);
   const age = (Date.now() - new Date(P.ref + "T21:00:00Z")) / 864e5; if (age > 5) out.push(el("p", "small", "Cette prévision est ancienne : les nouveaux cours n'ont pas encore été reçus."));
 
-  const info = el("div", "pickd"), box = el("div"), rng = el("div", "view"); rng.append(fan(p => { info.replaceChildren(el("b", "", at(p.d, { weekday: "short", day: "numeric", month: "short" })), el("span", "", `${pc(p.q[2])} à ${pc(p.q[6])}, milieu ${pc(p.q[4])}`)); }), info);
+  const info = el("div", "pickd"), box = el("div"), rng = el("div", "view"); rng.append(fan(p => { info.replaceChildren(el("b", "", at(p.d, { weekday: "short", day: "numeric", month: "short" })), el("span", "", `${nf(p.q[2], 1, true)} à ${pc(p.q[6])}, milieu ${pc(p.q[4])}`)); }), info);
   const leg = el("div", "leg"); for (const [o, n] of [[.6, "5 cas sur 10"], [.36, "8 sur 10"], [.14, "19 sur 20"]]) { const s = el("span"), i = el("i"); i.style.opacity = o; s.append(i, n); leg.append(s); } rng.append(leg, el("p", "small", "Touche le graphe pour lire chaque jour."));
   if (P.paths?.length >= 100 && P.hist) {
     const mc = monte(), sw = el("div", "pick two"), th = el("i"), set = m => { mode = m; mc.hidden = m !== "mc"; rng.hidden = m === "mc"; th.style.transform = m === "mc" ? "" : "translateX(calc(100% + 4px))"; sw.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", (i ? "fan" : "mc") === m)); };
