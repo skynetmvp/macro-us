@@ -13,7 +13,7 @@ let range = +store.get("rgd") || 5, sig = "", replay = true, shown = {}, seen = 
 document.head.append(Object.assign(document.createElement("style"), { textContent: `
 :root{--paper:#E4E7EC;--sheet:#EDEFF3;--ink:#171B22;--soft:#535D6C;--rule:#CBD1DA;--blue:#0B66C9;--teal:#0F8F7C;--violet:#7544C9;--pink:#C2257E;--orange:#C06A08;--leaf:#1E8540;--red:#C2303A;--hi:rgba(255,255,255,.85);--lo:rgba(116,130,152,.34);--well:rgba(116,130,152,.13)}
 @media(prefers-color-scheme:dark){:root{--paper:#191E26;--sheet:#212833;--ink:#EEF1F6;--soft:#A0ABBB;--rule:#343E4C;--blue:#4C9DF5;--teal:#27B8A0;--violet:#A07BEF;--pink:#EE5DAA;--orange:#E08E2A;--leaf:#4DBB6E;--red:#F2737B;--hi:rgba(255,255,255,.05);--lo:rgba(0,0,0,.5);--well:rgba(0,0,0,.2)}}
-h1,h2,.num,.what{font-family:-apple-system,system-ui,sans-serif!important;letter-spacing:-.015em}h1{font-weight:700}
+h1,h2,.num,.what,.line .dt b{font-family:-apple-system,system-ui,sans-serif!important;letter-spacing:-.015em}h1{font-weight:700}.sheet .big{font-size:min(44px,11.5vw)}.sheet .bar button{color:var(--ink)}
 #ind{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:6px 0 10px;font-variant-numeric:tabular-nums}#ind[hidden]{display:none}
 .card{grid-column:1/-1;min-width:0;background:var(--paper);border-radius:20px;padding:16px;box-shadow:6px 6px 16px var(--lo),-6px -6px 14px var(--hi);transition:opacity .55s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
 .card.half{grid-column:auto}.card.wait{opacity:0;transform:translateY(22px) scale(.98)}
@@ -21,12 +21,12 @@ button.card{display:block;width:100%}button.card:active,.card .open:active{opaci
 .card h2{font:600 16px/1.25 -apple-system,system-ui,sans-serif;margin:0}.card .sub{font-size:13px;color:var(--soft);margin-top:2px}
 .card .open{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:44px;margin:-6px 0 6px}
 .card .open::after{content:"";flex:none;width:8px;height:8px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:3px}
-.big{font:650 30px/1.1 -apple-system,system-ui,sans-serif;letter-spacing:-.02em;white-space:nowrap}.half .big{font-size:27px;margin-top:10px}
-.half .head{display:flex;justify-content:space-between;align-items:center;gap:6px}.half .t{font-size:14px;font-weight:600;margin-top:10px;line-height:1.25;min-height:35px;display:flex;align-items:flex-end}.half .t+.big{margin-top:3px}
+.card .big{font:650 30px/1.1 -apple-system,system-ui,sans-serif;letter-spacing:-.02em;white-space:nowrap}.card.half .big{font-size:27px;margin-top:10px}
+.half .head{display:flex;justify-content:space-between;align-items:center;gap:6px}.half .t{font-size:14px;font-weight:600;margin-top:10px;line-height:1.25;min-height:35px;display:flex;align-items:flex-end}.card.half .t+.big{margin-top:3px}
 .ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;box-shadow:3px 3px 7px var(--lo),-3px -3px 7px var(--hi)}.ico svg{width:19px;height:19px;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .chg{font-size:12.5px;font-weight:600;padding:4px 9px;border-radius:20px;white-space:nowrap;box-shadow:inset 2px 2px 4px var(--lo),inset -2px -2px 4px var(--hi)}
 .wells{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;margin-top:14px}.wells>div{min-width:0;border-radius:13px;padding:9px;display:flex;flex-direction:column;justify-content:space-between;background:var(--well);box-shadow:inset 2px 2px 5px var(--lo),inset -2px -2px 5px var(--hi)}
-.wells span{display:block;font-size:12.5px;color:var(--soft)}.wells b{display:block;font-weight:650;font-size:16px;white-space:nowrap}
+.wells span{display:block;font-size:12.5px;color:var(--soft)}.wells b{display:block;font-weight:650;font-size:min(16px,4.3vw);white-space:nowrap}
 .count>div{text-align:center;padding:9px 4px}.count b{font-size:24px;line-height:1.15}
 .keys{display:flex;flex-wrap:wrap;gap:4px 11px;font-size:13px;margin:0 0 8px}.keys span{white-space:nowrap}.keys b{font-weight:650}.keys i,.lev i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.keys .when{color:var(--soft);margin-left:auto}
 .plot{border-radius:14px;padding:8px 0 4px 8px;background:var(--well);box-shadow:inset 3px 3px 7px var(--lo),inset -3px -3px 7px var(--hi);touch-action:pan-y}
@@ -40,13 +40,13 @@ button.card{display:block;width:100%}button.card:active,.card .open:active{opaci
 .lev{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--soft);margin-top:12px}.lev i{border-radius:3px;margin-right:5px}
 .ring{display:block;width:min(250px,78%);margin:0 auto -14px}.ring text{fill:var(--ink)}
 .card.brief p{padding:9px 0;border-top:1px solid var(--rule);font-size:15px}.card.brief h2{margin-bottom:8px}
-@keyframes flash{30%{box-shadow:0 0 0 3px var(--blue),6px 6px 16px var(--lo)}}.card.new{animation:flash 1.6s ease}
-@media(prefers-reduced-motion:reduce){.card,.grow,.heat i,.pick i{transition:none!important}.card.new{animation:none}}` }));
+@keyframes flash{30%{box-shadow:0 0 0 3px var(--blue),6px 6px 16px var(--lo)}}.card.fresh{animation:flash 1.6s ease}
+@media(prefers-reduced-motion:reduce){.card,.grow,.heat i,.pick i{transition:none!important}.card.fresh{animation:none}}` }));
 document.querySelectorAll('meta[name="theme-color"]').forEach((m, i) => m.content = i ? "#191E26" : "#E4E7EC");
 
 /* ---------- Mouvement ---------- */
 function run(t, step) { if (still.matches || !t) return step(1); let a = 0; const f = n => { a ||= n; const x = Math.min(1, (n - a) / t); step(ease(x)); if (x < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
-function count(e, key, to, f) { const from = shown[key] ?? 0; shown[key] = to; e.textContent = f(from); return () => run(from === to ? 0 : 1100, x => { e.textContent = f(x === 1 ? to : from + (to - from) * x); }); }
+function count(e, key, to, f) { const from = shown[key] ?? 0; shown[key] = to; e.textContent = f(from); return () => run(from === to ? 0 : 1100, x => { if (e.isConnected) e.textContent = f(x === 1 ? to : from + (to - from) * x); }); }
 const card = (cls, tag) => { const c = el(tag || "div", "card" + (cls ? " " + cls : "")); c.go = []; return c; };
 function head(c, k, t, sub) { const b = el("button", "open"), l = el("div"); l.append(el("h2", "", t), el("div", "sub", sub)); b.append(l); b.onclick = () => openInd(k); c.append(b); }
 const wells = l => { const w = el("div", "wells"); for (const [a, b] of l) { const d = el("div"); d.append(el("span", "", a), el("b", "", b)); w.append(d); } return w; };
@@ -113,7 +113,7 @@ function cNext() {
   const e = nextOf(e => e.level === 3); if (!e) return; const c = card("", "button"), w = el("div", "wells count"), b = ["jours", "heures", "min", "s"].map(u => { const d = el("div"), n = el("b"); d.append(n, el("span", "", u)); w.append(d); return n; });
   c.append(el("div", "sub", "Prochain rendez-vous important"), el("h2", "", e.title), el("div", "sub", cap(new Date(e.t).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + " à " + hour(e.t)), w); c.onclick = () => tab("agenda"); c.querySelector("h2").style.cssText = "font-size:21px;margin:2px 0";
   const tick = () => { const s = Math.max(0, Math.floor((new Date(e.t) - Date.now()) / 1000)); [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60].forEach((v, i) => { const t = i ? String(v).padStart(2, "0") : String(v); if (b[i].textContent !== t) b[i].textContent = t; }); };
-  tick(); clearInterval(clock); clock = setInterval(() => { if (!document.hidden && !$("#ind").hidden) tick(); }, 1000); return c;
+  tick(); clearInterval(clock); clock = setInterval(() => { if (document.hidden || $("#ind").hidden) return; if (new Date(e.t) <= Date.now()) { sig = ""; drawInd(); } else tick(); }, 1000); return c;
 }
 function pickRange(redraw) {
   const p = el("div", "pick"), i = el("i"), set = () => { i.style.transform = `translateX(calc(${[1, 3, 5].indexOf(range)} * (100% + 4px)))`; p.querySelectorAll("button").forEach((b, n) => b.setAttribute("aria-pressed", [1, 3, 5][n] === range)); };
@@ -175,13 +175,14 @@ drawInd = () => {
   add(cHeat, "cpim"); add(cJobs, "payrolls"); add(() => cTile("gdp", "Croissance du PIB", period("gdp", last("gdp")[0]) + ", par an", pv("gdp"), " pt", 1), "gdp"); add(() => cTile("eurusd", "1 euro en dollars", "variation sur 1 mois", diff("eurusd", 1, true), " %", 1), "eurusd");
   add(cRates, "fedhigh", "us2y", "us10y"); add(brief);
   seen?.disconnect(); $("#ind").replaceChildren(...list); const live = first ? list : list.filter(c => c.moved); live.forEach(c => { if (c.bars) c.grown = grow(c.bars); });
-  if (!first) live.forEach(c => c.classList.add("new"));
+  if (!first) live.forEach(c => c.classList.add("fresh"));
   if (still.matches || !("IntersectionObserver" in window)) { live.forEach(play); return; }
   if (first) list.forEach(c => c.classList.add("wait"));
   seen = new IntersectionObserver(l => l.filter(e => e.isIntersecting).forEach((e, i) => { seen.unobserve(e.target); setTimeout(play, i * 90, e.target); }), { threshold: .08 }); live.forEach(c => seen.observe(c));
 };
 const open1 = openInd; openInd = k => { $("#dlg").style.setProperty("--green", col(k)); open1(k); };
 $("#dlg").addEventListener("close", () => $("#dlg").style.removeProperty("--green"));
+const note1 = note; note = t => note1(/plus de 6 heures/.test(t) && Date.now() - new Date(D.generated) < 432e5 ? "" : t); // la collecte passe toutes les 4 à 7 heures
 const tab2 = tab; tab = k => { const was = $("#ind").hidden; tab2(k); if (k === "ind" && was && D) { replay = true; drawInd(); } };
 $("#refresh").addEventListener("click", () => { if (!$("#ind").hidden) { replay = true; scrollTo({ top: 0, behavior: "smooth" }); } });
 setInterval(() => { if (!document.hidden && navigator.onLine) load(); }, 3e5);
